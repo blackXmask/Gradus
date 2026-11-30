@@ -12,7 +12,7 @@ npx vercel link
 npx vercel dev
 ```
 
-Create a local `.env.local` from [.env.example](./.env.example) and fill it with local development credentials before starting Vercel. `.env.local` is ignored by Git. `npm run dev` remains available for frontend-only work; in that mode the app clearly reports that cloud sync and live provider APIs are unavailable.
+Create a local `.env.local` from [.env.example](./.env.example) and fill it with local development credentials before starting Vercel. `.env.local` is ignored by Git. `npm run dev` remains available for frontend-only work, but cloud sync and live provider APIs require the Vercel API routes and their environment variables. When cloud sync is unavailable, the workspace continues using browser storage; check **Settings → Data** for the current sync state and setup guidance.
 
 On a fresh browser, onboarding collects the student's name, institution, degree, GPA goals, career goal, and target skill. Data is cached in browser storage and, when configured, synchronized to Neon. Existing sample workspaces remain available; use **Settings → Data → Reset demo** to restore the local seed content.
 
@@ -24,12 +24,12 @@ On a fresh browser, onboarding collects the student's name, institution, degree,
 - Calendar and deadline management
 - Learning path and local focus timer
 - Sample MCQ practice with answer review
-- Live Google Gemini mentor and assistant, with workspace or subject context
+- Live Google Gemini mentor and assistant, with workspace or subject context. The floating assistant launcher appears throughout the workspace except on Home, which has its own assistant entry.
 - Tools catalog and custom external links
 - Google OAuth connection, Classroom coursework import, Google Calendar sync for open tasks, and explicit Gmail sending (requires server setup)
 - Analytics, notifications, settings, data export, help, and plan preview
 
-Supplied artwork and the Gradus wordmark live in `public/assets/` and are served as static files. Sample data is illustrative and is not an authoritative degree plan.
+Supplied artwork and the Gradus wordmark live in `public/assets/` and are served as static files; the branded favicon is served from `public/favicon.png`. Sample data is illustrative and is not an authoritative degree plan.
 
 ## Build
 
@@ -58,6 +58,8 @@ In Google Cloud Console, enable the Google Classroom API, Google Calendar API, a
 The Tools page lets a user import due-dated coursework into the active workspace (repeated imports are deduplicated), sync open tasks to the primary Google Calendar, and compose and send Gmail. These are explicit user actions. Calendar events are matched by a private Gradus task ID so re-syncs update existing events. Workspace data and OAuth tokens are encrypted before storage in Neon.
 
 The app intentionally has no login/signup in this phase. A random HTTP-only browser cookie identifies the anonymous workspace; clearing that cookie loses access to that browser-bound cloud record, and it cannot be recovered or accessed from another device. This is not a substitute for production user accounts.
+
+Workspace sync status is available in **Settings → Data**: **Synced**, **Checking**, **Local only**, or **Conflict**. When the Vercel API or Neon database is unavailable, changes are saved only in the current browser and are not guaranteed to upload later. Export local changes from **Settings → Data** before clearing browser storage, switching devices, or restoring cloud sync.
 
 Mentor prompts and a limited academic context (profile goals, GPA targets, subjects, and upcoming tasks) are sent to Gemini when a user submits a prompt. Chat history is held in page memory and is not stored server-side. The API limits message sizes and requests per browser session. Gemini responses can be inaccurate; verify academic decisions with your institution. Gemini is chat-only in this phase and does not autonomously send emails or change calendars.
 
