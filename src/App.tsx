@@ -421,7 +421,7 @@ function App() {
   const cloudNotice = workspaceSyncMessage && <div className={`workspace-sync-notice ${workspaceSync}`} role="alert">{workspaceSyncMessage}</div>;
 
   if (page === "Welcome") return <>{cloudNotice}<LandingPage onNavigate={setPage} /></>;
-  if (page === "Onboarding") return <>{cloudNotice}<OnboardingPage data={data} required={!data.onboardingComplete} onNavigate={setPage} onComplete={(profile) => {
+  if (page === "Onboarding") return <div className="onboarding-screen">{cloudNotice}<OnboardingPage data={data} required={!data.onboardingComplete} onNavigate={setPage} onComplete={(profile) => {
     const workspaceId = makeId("workspace");
     const semesterId = makeId("semester");
     updateData((previous) => ({
@@ -447,7 +447,7 @@ function App() {
       onboardingComplete: true,
     }), "Your workspace is ready");
     setPage("Home");
-  }} /></>;
+  }} /></div>;
 
   return (
     <div className="app-shell">
