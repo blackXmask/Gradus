@@ -106,10 +106,9 @@ function App() {
           ? pageFromHash()
           : snapshot.data.onboardingComplete ? "Home" : "Onboarding");
         setSyncState("online");
-      } catch (error) {
+      } catch {
         if (!active) return;
-        const detail = error instanceof Error ? error.message : "The server could not load your workspace.";
-        setSyncState("offline", `Cloud sync is unavailable; changes are saved in this browser only. ${detail}`);
+        setSyncState("offline");
       }
     })();
     return () => { active = false; };
@@ -392,6 +391,8 @@ function App() {
       case "Workspace": return <WorkspacePage data={data} onNavigate={setPage} onOpenSubject={openSubject} onAddSubject={() => setModal("subject")} onAddWorkspace={() => setModal("workspace")} onToggleTask={toggleTask} />;
       case "Settings": return <SettingsPage
         data={data}
+        workspaceSync={workspaceSync}
+        workspaceSyncMessage={workspaceSyncMessage}
         onNavigate={setPage}
         onProfileChange={(profile) => updateData((previous) => {
           const { institution, ...profileDetails } = profile;
@@ -411,17 +412,16 @@ function App() {
       case "Help & plans": return <HelpPage data={data} onNavigate={setPage} />;
       default: return null;
     }
-  }, [data, importClassroomAssignments, page, queueAssistantPrompt, selectedSubjectId, setPage]);
+  }, [data, importClassroomAssignments, page, queueAssistantPrompt, selectedSubjectId, setPage, workspaceSync, workspaceSyncMessage]);
 
   const activeSubjects = data.subjects.filter((subject) => subject.workspaceId === data.activeWorkspaceId);
   const activeSemesters = data.semesters.filter((semester) => semester.workspaceId === data.activeWorkspaceId);
   const activeWorkspace = data.workspaces.find((workspace) => workspace.id === data.activeWorkspaceId);
 
-  if (workspaceSync === "loading") return <div className="workspace-loading" role="status"><img src="/assets/gradus-logo.png" alt="Gradus" /><span>Loading your workspace…</span></div>;
-  const cloudNotice = workspaceSyncMessage && <div className={`workspace-sync-notice ${workspaceSync}`} role="alert">{workspaceSyncMessage}</div>;
+  if (workspaceSync === "loading") return <div className="workspace-loading" role="status"><img src="/assets/gradus-wordmark.png" alt="Gradus" /><span>Loading your workspace…</span></div>;
 
-  if (page === "Welcome") return <>{cloudNotice}<LandingPage onNavigate={setPage} /></>;
-  if (page === "Onboarding") return <div className="onboarding-screen">{cloudNotice}<OnboardingPage data={data} required={!data.onboardingComplete} onNavigate={setPage} onComplete={(profile) => {
+  if (page === "Welcome") return <LandingPage onNavigate={setPage} />;
+  if (page === "Onboarding") return <div className="onboarding-screen"><OnboardingPage data={data} required={!data.onboardingComplete} onNavigate={setPage} onComplete={(profile) => {
     const workspaceId = makeId("workspace");
     const semesterId = makeId("semester");
     updateData((previous) => ({
@@ -453,7 +453,6 @@ function App() {
     <div className="app-shell">
       <Sidebar data={data} page={page} setPage={setPage} onNewWorkspace={() => setModal("workspace")} onToggle={() => setMobileOpen((value) => !value)} mobileOpen={mobileOpen} />
       <div className="app-main">
-        {cloudNotice}
         <Topbar page={selectedSubjectId ? "Workspace" : page} data={data} onMenu={() => setMobileOpen(true)} onQuickAdd={openQuickAdd} searchValue={searchValue} onSearch={onSearchChange} />
         {searchOpen && <><button className="search-dismiss" aria-label="Close search" onClick={() => { setSearchOpen(false); setSearchValue(""); }} /><div className="search-anchor"><SearchResults value={searchValue} data={data} onChoosePage={setPage} onChooseSubject={openSearchSubject} onChooseTask={() => setPage("Calendar")} onClose={() => setSearchOpen(false)} /></div></>}
         <main className="main-scroll">{pageContent}</main>

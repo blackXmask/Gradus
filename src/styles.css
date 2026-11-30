@@ -115,8 +115,6 @@ a { color: inherit; text-decoration: none; }
 
 .workspace-loading { display: flex; width: 100%; height: 100vh; min-height: 320px; flex-direction: column; align-items: center; justify-content: center; gap: 14px; color: var(--text-2); background: var(--bg); font-size: 11px; }
 .workspace-loading img { width: 145px; height: 45px; object-fit: contain; }
-.workspace-sync-notice { flex: 0 0 auto; padding: 9px 16px; border-bottom: 1px solid rgba(241, 183, 91, .2); color: var(--text-2); background: rgba(241, 183, 91, .07); font-size: 9px; line-height: 1.5; }
-.workspace-sync-notice.conflict { border-color: rgba(242, 101, 112, .25); color: var(--text); background: rgba(242, 101, 112, .08); }
 .app-shell { display: flex; width: 100%; height: 100vh; min-height: 650px; overflow: hidden; background: var(--bg); }
 .sidebar {
   z-index: 20; display: flex; flex: 0 0 248px; flex-direction: column; width: 248px; padding: 21px 14px 14px;
@@ -929,6 +927,12 @@ a { color: inherit; text-decoration: none; }
 .settings-section-head { padding-bottom: 13px; border-bottom: 1px solid var(--line); }
 .settings-section-head h2 { margin: 0 0 5px; font: 700 14px "Manrope", sans-serif; }
 .settings-section-head p { margin: 0; color: var(--text-2); font-size: 9px; }
+.settings-sync-status { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; padding: 11px; margin-bottom: 14px; border: 1px solid var(--line); border-radius: 9px; background: var(--surface-2); }
+.settings-sync-status > span { display: flex; min-width: 0; flex-direction: column; gap: 4px; }
+.settings-sync-status strong { font-size: 9px; }
+.settings-sync-status small { color: var(--text-2); font-size: 8px; line-height: 1.5; overflow-wrap: anywhere; }
+.settings-sync-status.offline { border-color: rgba(255, 191, 105, .2); }
+.settings-sync-status.conflict { border-color: rgba(242, 101, 112, .25); }
 .profile-edit-card { display: flex; align-items: center; gap: 10px; padding: 15px 0; margin-bottom: 3px; border-bottom: 1px solid var(--line); }
 .profile-large { flex-basis: 40px; width: 40px; height: 40px; font-size: 14px; }
 .profile-edit-card > div:nth-child(2) { display: flex; flex: 1; flex-direction: column; gap: 4px; }

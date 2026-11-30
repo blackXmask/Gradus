@@ -21,7 +21,7 @@ const navigation: { name: PageId; icon: LucideIcon }[] = [
 export function Logo({ compact = false }: { compact?: boolean }) {
   return (
     <div className={`brand ${compact ? "brand-compact" : ""}`}>
-      <img className="brand-image" src="/assets/gradus-logo.png" alt="Gradus" />
+      <img className="brand-image" src="/assets/gradus-wordmark.png" alt="Gradus" />
     </div>
   );
 }
