@@ -8,6 +8,7 @@ import { getCareerRoadmap, getGpaGuidance } from "./personalization";
 
 type Provider = "Google Gemini" | "Anthropic Claude" | "OpenAI-compatible";
 type Message = { role: "assistant" | "user"; text: string };
+export type AssistantPromptRequest = { id: number; prompt: string };
 
 function assistantReply(prompt: string, data: AppData) {
   const workspace = data.workspaces.find((item) => item.id === data.activeWorkspaceId);
@@ -49,7 +50,11 @@ function assistantReply(prompt: string, data: AppData) {
   return "I can help you review upcoming deadlines, check degree progress, or choose a study task. Try one of the prompts below.";
 }
 
-export function AssistantWidget({ data }: { data: AppData }) {
+export function AssistantWidget({ data, promptRequest, onPromptHandled }: {
+  data: AppData;
+  promptRequest: AssistantPromptRequest | null;
+  onPromptHandled: () => void;
+}) {
   const [open, setOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [provider, setProvider] = useState<Provider>("Google Gemini");
@@ -93,6 +98,14 @@ export function AssistantWidget({ data }: { data: AppData }) {
     ]);
     setInput("");
   };
+
+  useEffect(() => {
+    if (!promptRequest) return;
+    setSettingsOpen(false);
+    setOpen(true);
+    sendMessage(promptRequest.prompt);
+    onPromptHandled();
+  }, [promptRequest, onPromptHandled]);
 
   const closeAssistant = () => {
     setOpen(false);

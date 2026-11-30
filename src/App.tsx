@@ -1,6 +1,6 @@
-import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { ArrowRight, BookOpen, Check, ChevronDown, FileUp, Plus, Search } from "lucide-react";
-import { AssistantWidget } from "./AssistantWidget";
+import { AssistantWidget, type AssistantPromptRequest } from "./AssistantWidget";
 import { Button, Modal, Sidebar, Topbar } from "./components";
 import {
   AnalyticsPage, CalendarPage, Dashboard, DegreeMap, HelpPage, LandingPage, LearnPage, MentorPage,
@@ -62,6 +62,13 @@ function App() {
   const [searchOpen, setSearchOpen] = useState(false);
   const [selectedSubjectId, setSelectedSubjectId] = useState<string | null>(null);
   const [toast, setToast] = useState("");
+  const [assistantPromptRequest, setAssistantPromptRequest] = useState<AssistantPromptRequest | null>(null);
+  const assistantPromptSequence = useRef(0);
+  const queueAssistantPrompt = useCallback((prompt: string) => {
+    assistantPromptSequence.current += 1;
+    setAssistantPromptRequest({ id: assistantPromptSequence.current, prompt });
+  }, []);
+  const clearAssistantPrompt = useCallback(() => setAssistantPromptRequest(null), []);
 
   useEffect(() => saveAppData(data), [data]);
   useEffect(() => {
@@ -278,7 +285,7 @@ function App() {
   const pageContent = useMemo(() => {
     if (selectedSubjectId) return <SubjectDetail data={data} subjectId={selectedSubjectId} onBack={() => setSelectedSubjectId(null)} onNavigate={setPage} onToggleTask={toggleTask} onMarkTopic={markTopic} />;
     switch (page) {
-      case "Home": return <Dashboard data={data} onNavigate={setPage} onToggleTask={toggleTask} onQuickAdd={openQuickAdd} onOpenSubject={openSubject} />;
+      case "Home": return <Dashboard data={data} onNavigate={setPage} onToggleTask={toggleTask} onQuickAdd={openQuickAdd} onOpenSubject={openSubject} onAskAssistant={queueAssistantPrompt} />;
       case "Degree Map": return <DegreeMap data={data} onNavigate={setPage} onOpenSubject={openSubject} onAddSubject={() => setModal("subject")} onImport={() => setModal("upload")} />;
       case "Calendar": return <CalendarPage data={data} onNavigate={setPage} onToggleTask={toggleTask} onQuickAdd={openQuickAdd} />;
       case "Learn": return <LearnPage data={data} onNavigate={setPage} onMarkTopic={markTopic} />;
@@ -309,7 +316,7 @@ function App() {
       case "Help & plans": return <HelpPage data={data} onNavigate={setPage} />;
       default: return null;
     }
-  }, [data, page, selectedSubjectId, setPage]);
+  }, [data, page, queueAssistantPrompt, selectedSubjectId, setPage]);
 
   const activeSubjects = data.subjects.filter((subject) => subject.workspaceId === data.activeWorkspaceId);
   const activeSemesters = data.semesters.filter((semester) => semester.workspaceId === data.activeWorkspaceId);
@@ -352,7 +359,7 @@ function App() {
         {searchOpen && <><button className="search-dismiss" aria-label="Close search" onClick={() => { setSearchOpen(false); setSearchValue(""); }} /><div className="search-anchor"><SearchResults value={searchValue} data={data} onChoosePage={setPage} onChooseSubject={openSearchSubject} onChooseTask={() => setPage("Calendar")} onClose={() => setSearchOpen(false)} /></div></>}
         <main className="main-scroll">{pageContent}</main>
       </div>
-      <AssistantWidget data={data} />
+      <AssistantWidget data={data} promptRequest={assistantPromptRequest} onPromptHandled={clearAssistantPrompt} />
       {toast && <div className="toast-message" role="status"><Check size={15} />{toast}</div>}
       {modal === "task" && <Modal title="Add a task" eyebrow="QUICK ADD" onClose={() => setModal(null)}>
         <form className="modal-form" onSubmit={addTask}>

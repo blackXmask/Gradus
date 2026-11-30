@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import {
   ArrowDownRight, ArrowRight, ArrowUpRight, BarChart3, Bell, BookOpen, Check, CheckCircle2,
   CalendarDays, ChevronDown, ChevronLeft, ChevronRight, Circle, Clock3, ExternalLink, FileText, Filter,
@@ -163,11 +163,12 @@ function SubjectLine({ subject, onClick }: { subject: Subject; onClick: (id: str
 }
 
 export function Dashboard({
-  data, onNavigate, onToggleTask, onQuickAdd, onOpenSubject,
+  data, onNavigate, onToggleTask, onQuickAdd, onOpenSubject, onAskAssistant,
 }: CommonPageProps & {
   onToggleTask: (id: string) => void;
   onQuickAdd: () => void;
   onOpenSubject: (id: string) => void;
+  onAskAssistant: (prompt: string) => void;
 }) {
   const workspace = currentWorkspace(data);
   const subjects = workspaceSubjects(data);
@@ -183,6 +184,14 @@ export function Dashboard({
   const doneSubjects = subjects.filter((subject) => subject.status === "Completed").length;
   const topics = data.topics.filter((topic) => subjects.some((subject) => subject.id === topic.subjectId));
   const masteredTopics = topics.filter((topic) => topic.status === "Mastered" || topic.status === "Reviewed").length;
+  const [assistantPrompt, setAssistantPrompt] = useState("");
+  const submitAssistantPrompt = (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    const prompt = assistantPrompt.trim();
+    if (!prompt) return;
+    onAskAssistant(prompt);
+    setAssistantPrompt("");
+  };
   const careerRoadmap = getCareerRoadmap(data.careerGoal, data.targetSkill);
   const gpaGuidance = getGpaGuidance(data.currentGpa, data.targetGpa, data.gpaScale);
   const days = [
@@ -206,10 +215,37 @@ export function Dashboard({
           <Button variant="primary" onClick={() => onNavigate("Learn")} icon={<Play size={14} fill="currentColor" />}>Start learning</Button>
           <div className="hero-meta"><span><Flame size={14} />{workspace.id === "workspace-cs" ? "4 day streak · sample" : "Start your study streak"}</span><i /> <span>{activeTaskCount} tasks to go</span></div>
         </div>
-        <div className="hero-art">
-          <img src="/assets/calm-productivity-hero.png" alt="Student studying at a laptop" />
-          <div className="hero-art-card"><span className="mini-spark"><Sparkles size={13} /></span><span><b>You're on track</b><small>Keep your momentum going</small></span><ArrowUpRight size={15} /></div>
-          <span className="hero-glow" />
+        <div className="hero-composer-shell">
+          <form className="hero-composer" onSubmit={submitAssistantPrompt}>
+            <div className="hero-composer-heading">
+              <span className="hero-composer-icon"><Sparkles size={15} /></span>
+              <span><strong>Ask your study copilot</strong><small>Personalized to your courses and goals</small></span>
+              <span className="hero-preview-badge">PREVIEW</span>
+            </div>
+            <textarea
+              value={assistantPrompt}
+              onChange={(event) => setAssistantPrompt(event.target.value)}
+              onKeyDown={(event) => {
+                if (event.key === "Enter" && !event.shiftKey) {
+                  event.preventDefault();
+                  event.currentTarget.form?.requestSubmit();
+                }
+              }}
+              rows={2}
+              placeholder="Ask about your studies or what to focus on..."
+              aria-label="Ask your study copilot"
+            />
+            <div className="hero-composer-footer">
+              <div className="hero-prompt-suggestions">
+                {["Plan my day", "Check deadlines"].map((prompt) => (
+                  <button type="button" key={prompt} onClick={() => setAssistantPrompt(prompt)}>{prompt}</button>
+                ))}
+              </div>
+              <button className="hero-send-button" type="submit" disabled={!assistantPrompt.trim()} aria-label="Send prompt to study copilot">
+                <Send size={14} /> Ask
+              </button>
+            </div>
+          </form>
         </div>
         <div className="hero-side-stat"><span className="eyebrow">THIS SEMESTER</span><strong>{currentSemester?.title ?? "Semester"}</strong><span>{currentSubjects.length} subjects in progress</span></div>
       </div>
