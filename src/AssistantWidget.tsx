@@ -24,7 +24,7 @@ export function AssistantWidget({ data, promptRequest, onPromptHandled, showLaun
   const [messageError, setMessageError] = useState("");
   const [messages, setMessages] = useState<Message[]>([{
     role: "assistant",
-    text: `Hi ${data.profileName || "there"}! I can help with deadlines, GPA goals, and your path toward ${data.careerGoal || "your next learning goal"}.`,
+    text: `Hi ${data.profileName || "there"}! Ready to make progress toward ${data.careerGoal || "your next learning goal"}? I can help plan around deadlines, work toward your GPA goal, or choose what to focus on next.`,
   }]);
   const messageListRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);

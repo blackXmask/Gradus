@@ -455,7 +455,10 @@ async function generateGeminiResponse(
   history: ChatTurn[],
   subjectId?: string,
 ) {
-  const apiKey = requiredEnv("GEMINI_API_KEY");
+  const apiKey = process.env.GEMINI_API_KEY?.trim();
+  if (!apiKey) {
+    throw new ApiError(503, "Gemini isn't configured for this deployment. Add GEMINI_API_KEY in Vercel Project Settings → Environment Variables, then redeploy.");
+  }
   await consumeAiRateLimit(sessionId);
   const workspace = await loadWorkspaceData(sessionId);
   if (!workspace) throw new ApiError(409, "Your workspace has not synced yet. Wait for cloud sync and try again.");

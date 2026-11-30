@@ -806,9 +806,14 @@ function isApiResult(value: unknown): value is ApiResult {
 }
 
 async function integrationRequest(path: string, init?: RequestInit): Promise<ApiResult> {
-  const response = await fetch(path, { credentials: "same-origin", ...init });
+  let response: Response;
+  try {
+    response = await fetch(path, { credentials: "same-origin", ...init });
+  } catch {
+    throw new Error("Google services are temporarily unavailable. Please try again in a moment.");
+  }
   if (!response.headers.get("content-type")?.includes("application/json")) {
-    throw new Error("Google integrations need the Vercel API. Run `vercel dev` locally or deploy this project to Vercel.");
+    throw new Error("Google services are temporarily unavailable. Please try again in a moment.");
   }
   let payload: unknown;
   try {

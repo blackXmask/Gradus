@@ -4,29 +4,35 @@ type ApiRecord = Record<string, unknown>;
 export type GeminiTurn = { role: "user" | "assistant"; text: string };
 export type WorkspaceSnapshot = { data: AppData | null; revision: number | null };
 export type GeminiStatus = { configured: boolean; model: string };
+const serviceUnavailableMessage = "Gradus services are temporarily unavailable. Please try again in a moment.";
 
 function isRecord(value: unknown): value is ApiRecord {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
 async function requestJson(path: string, init?: RequestInit): Promise<ApiRecord> {
-  const response = await fetch(path, {
-    credentials: "same-origin",
-    signal: AbortSignal.timeout(10_000),
-    ...init,
-  });
+  let response: Response;
+  try {
+    response = await fetch(path, {
+      credentials: "same-origin",
+      signal: AbortSignal.timeout(10_000),
+      ...init,
+    });
+  } catch {
+    throw new Error(serviceUnavailableMessage);
+  }
   if (!response.headers.get("content-type")?.includes("application/json")) {
-    throw new Error("The Gradus backend is unavailable. Run `vercel dev` locally or deploy to Vercel.");
+    throw new Error(serviceUnavailableMessage);
   }
   let payload: unknown;
   try {
     payload = await response.json();
   } catch {
-    throw new Error("The Gradus backend returned an unreadable response.");
+    throw new Error("Gradus could not read the service response. Please try again.");
   }
-  if (!isRecord(payload)) throw new Error("The Gradus backend returned an unexpected response.");
+  if (!isRecord(payload)) throw new Error("Gradus received an unexpected service response. Please try again.");
   if (!response.ok) {
-    throw new Error(typeof payload.error === "string" ? payload.error : "The backend request failed.");
+    throw new Error(typeof payload.error === "string" ? payload.error : "Gradus could not complete this request.");
   }
   return payload;
 }
