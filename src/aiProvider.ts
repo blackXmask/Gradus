@@ -236,8 +236,15 @@ async function postJson(url: string, init: RequestInit, providerName: string): P
   let response: Response;
   try {
     response = await fetch(url, { ...init, signal: AbortSignal.timeout(45_000) });
-  } catch {
-    throw new Error(`Could not reach ${providerName}. Check the network, API URL, and whether the provider permits browser requests (CORS).`);
+  } catch (error) {
+    if (error instanceof DOMException && error.name === "TimeoutError") {
+      throw new Error(`${providerName} did not respond within 45 seconds. Check the network and try again.`);
+    }
+    const cause = error instanceof Error ? ` Browser error: ${error.message}` : "";
+    const providerHint = providerName === "Google Gemini"
+      ? ` If the key uses website restrictions, allow ${window.location.origin} and make sure the key is enabled for the Gemini API.`
+      : " Check that the provider allows browser requests from this site.";
+    throw new Error(`Could not connect to ${providerName} from this browser.${cause}${providerHint}`);
   }
   let payload: unknown;
   try {
