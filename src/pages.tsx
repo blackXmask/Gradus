@@ -1,16 +1,21 @@
 import { useEffect, useState, type FormEvent } from "react";
 import {
-  ArrowDownRight, ArrowRight, ArrowUpRight, BarChart3, Bell, BookOpen, Check, CheckCircle2,
+  ArrowDownRight, ArrowRight, ArrowUpRight, BarChart3, Bell, BookOpen, Building2, Check, CheckCircle2,
   CalendarDays, ChevronDown, ChevronLeft, ChevronRight, Circle, Clock3, ExternalLink, FileText, Filter,
   Flame, GraduationCap, Layers3, Link2, ListChecks, LockKeyhole, Map as MapIcon, MoreHorizontal, NotebookPen, Play,
-  Plus, RotateCcw, Search, Send, Settings2, Sparkles, Target, Timer, Upload, WandSparkles, X, ZoomIn, ZoomOut,
+  Plus, RotateCcw, Search, Send, Settings2, ShieldCheck, Sparkles, Stethoscope, Target, Timer, Upload, WandSparkles, X, ZoomIn, ZoomOut,
 } from "lucide-react";
 import {
   Badge, Button, EmptyState, PageHeader, Panel, ProgressBar,
 } from "./components";
 import { Logo } from "./components";
 import { dueLabel } from "./types";
-import { askGemini, getGeminiStatus, type GeminiTurn } from "./backend";
+import {
+  activateBrowserAiProvider, askStudyAssistant, browserAiProviderLabels, clearBrowserAiSettings, createAiStudyContext, defaultAiModels,
+  getAssistantProviderStatus, loadBrowserAiSettings, removeBrowserAiProvider, saveBrowserAiConfig,
+  testBrowserAiConfig, type AssistantProviderStatus, type BrowserAiProvider, type BrowserAiProviderConfig, type BrowserAiSettings,
+} from "./aiProvider";
+import type { GeminiTurn } from "./backend";
 import { formatGpa, getCareerRoadmap, getGpaGuidance, getPlatformUrl } from "./personalization";
 import type { AppData, Notice, PageId, Subject, Task, Topic } from "./types";
 
@@ -66,9 +71,15 @@ export function LandingPage({ onNavigate }: { onNavigate: (page: PageId) => void
           <article className="landing-product-card"><span className="landing-product-icon"><MapIcon size={17} /></span><span className="eyebrow">PLAN</span><h3>Map your degree</h3><p>Organize semesters, subjects, credits, and prerequisites, then keep your progress in view.</p><button className="landing-card-link" onClick={() => onNavigate("Degree Map")}>Open degree map <ArrowRight size={13} /></button></article>
           <article className="landing-product-card"><span className="landing-product-icon cyan"><CalendarDays size={17} /></span><span className="eyebrow">STAY ON TRACK</span><h3>Plan your week</h3><p>Bring deadlines and study sessions together so the next task is clear before it becomes urgent.</p><button className="landing-card-link" onClick={() => onNavigate("Calendar")}>Open calendar <ArrowRight size={13} /></button></article>
           <article className="landing-product-card"><span className="landing-product-icon green"><BookOpen size={17} /></span><span className="eyebrow">LEARN</span><h3>Build understanding</h3><p>Organize topics, notes, focus sessions, and practice questions around the subjects you're learning.</p><div className="landing-card-actions"><button className="landing-card-link" onClick={() => onNavigate("Learn")}>Explore Learn <ArrowRight size={13} /></button><button className="landing-card-link" onClick={() => onNavigate("Practice")}>Try Practice <ArrowRight size={13} /></button></div></article>
-          <article className="landing-product-card"><span className="landing-product-icon"><Sparkles size={17} /></span><span className="eyebrow">GET GUIDANCE</span><h3>Ask your AI mentor</h3><p>Explore study questions with your academic context. Live Gemini replies need the Vercel environment to be configured.</p><button className="landing-card-link" onClick={() => onNavigate("AI Mentor")}>Open AI Mentor <ArrowRight size={13} /></button></article>
+          <article className="landing-product-card"><span className="landing-product-icon"><Sparkles size={17} /></span><span className="eyebrow">GET GUIDANCE</span><h3>Ask your AI mentor</h3><p>Explore study questions with your academic context. Connect a browser-based provider or use server-side Gemini.</p><button className="landing-card-link" onClick={() => onNavigate("AI Mentor")}>Open AI Mentor <ArrowRight size={13} /></button></article>
           <article className="landing-product-card"><span className="landing-product-icon cyan"><Link2 size={17} /></span><span className="eyebrow">CONNECT</span><h3>Bring your tools together</h3><p>Connect Google Classroom, Calendar, and Gmail when provider credentials are configured, and manage links to your study tools.</p><button className="landing-card-link" onClick={() => onNavigate("Tools")}>Explore tools <ArrowRight size={13} /></button></article>
           <article className="landing-product-card"><span className="landing-product-icon amber"><BarChart3 size={17} /></span><span className="eyebrow">REFLECT</span><h3>See your progress</h3><p>Review degree completion, subject progress, activity, and the work still ahead.</p><button className="landing-card-link" onClick={() => onNavigate("Analytics")}>Open analytics <ArrowRight size={13} /></button></article>
+        </div>
+        <div className="landing-pathways-heading"><span className="eyebrow">MORE PATHS AHEAD</span><p>Gradus is starting with computing and cybersecurity, with more academic areas planned.</p></div>
+        <div className="landing-pathway-grid">
+          <article className="landing-pathway-card available"><span className="landing-pathway-icon"><ShieldCheck size={18} /></span><span className="landing-pathway-status">CURRENT DEMO</span><h3>Computing & cybersecurity</h3><p>Explore the current computer science workspace, degree map, study tools, and career-focused planning.</p><button className="landing-card-link" onClick={() => onNavigate("Degree Map")}>Explore current demo <ArrowRight size={13} /></button></article>
+          <article className="landing-pathway-card"><span className="landing-pathway-icon medical"><Stethoscope size={18} /></span><span className="landing-pathway-status">PLANNED</span><h3>Medicine & health sciences</h3><p>Dedicated medical study paths and health-science planning are planned for a future release.</p><button className="landing-card-link" onClick={() => onNavigate("Onboarding")}>Create a custom workspace <ArrowRight size={13} /></button></article>
+          <article className="landing-pathway-card"><span className="landing-pathway-icon civil"><Building2 size={18} /></span><span className="landing-pathway-status">PLANNED</span><h3>Civil engineering</h3><p>Future templates can cover engineering subjects, project milestones, and built-environment pathways.</p><button className="landing-card-link" onClick={() => onNavigate("Onboarding")}>Create a custom workspace <ArrowRight size={13} /></button></article>
         </div>
       </section>
       <section className="landing-workflow" id="landing-workflow"><div className="landing-section-heading"><span className="eyebrow">HOW IT WORKS</span><h2>From your goals to your next step.</h2><p>Start with the plan you have today. Gradus helps make it easier to see what to do next.</p></div><div className="landing-workflow-grid">
@@ -749,21 +760,34 @@ export function MentorPage({ data }: CommonPageProps) {
   const [messages, setMessages] = useState<ChatMessage[]>([{ role: "assistant", text: openingMessage }]);
   const [sending, setSending] = useState(false);
   const [chatError, setChatError] = useState("");
-  const [geminiConfigured, setGeminiConfigured] = useState(false);
-  const [geminiModel, setGeminiModel] = useState("");
-  const [geminiStatusError, setGeminiStatusError] = useState("");
+  const [providerStatus, setProviderStatus] = useState<AssistantProviderStatus>({
+    configured: false,
+    provider: "Google Gemini",
+    model: "",
+    source: "server",
+    error: "",
+  });
   useEffect(() => {
     let active = true;
-    void getGeminiStatus()
-      .then((status) => {
-        if (!active) return;
-        setGeminiConfigured(status.configured);
-        setGeminiModel(status.model);
-      })
-      .catch((error: unknown) => {
-        if (active) setGeminiStatusError(error instanceof Error ? error.message : "Could not check Gemini status.");
-      });
-    return () => { active = false; };
+    const refreshStatus = () => {
+      void getAssistantProviderStatus()
+        .then((status) => { if (active) setProviderStatus(status); })
+        .catch((error: unknown) => {
+          if (active) setProviderStatus({
+            configured: false,
+            provider: "AI provider",
+            model: "",
+            source: "server",
+            error: error instanceof Error ? error.message : "Could not check the AI provider status.",
+          });
+        });
+    };
+    refreshStatus();
+    window.addEventListener("gradus:ai-config-changed", refreshStatus);
+    return () => {
+      active = false;
+      window.removeEventListener("gradus:ai-config-changed", refreshStatus);
+    };
   }, []);
 
   const submit = async (value: string) => {
@@ -775,10 +799,12 @@ export function MentorPage({ data }: CommonPageProps) {
     setInput("");
     setMessages((items) => [...items, { role: "user", text: trimmed }]);
     try {
-      const answer = await askGemini({
+      const subjectId = context === "workspace" ? undefined : context;
+      const answer = await askStudyAssistant({
         message: trimmed,
         history,
-        subjectId: context === "workspace" ? undefined : context,
+        subjectId,
+        systemContext: createAiStudyContext(data, subjectId),
       });
       setMessages((items) => [...items, { role: "assistant", text: answer }]);
     } catch (error) {
@@ -789,13 +815,13 @@ export function MentorPage({ data }: CommonPageProps) {
   };
   return (
     <div className="page-content">
-      <PageHeader eyebrow="A STUDY COMPANION" title="AI Mentor" description="Get unstuck, make a plan, or explore a tricky idea." actions={<Badge tone={geminiConfigured ? "green" : "amber"}><span className={`status-dot ${geminiConfigured ? "" : "amber-dot"}`} /> {geminiConfigured ? `Gemini · ${geminiModel}` : "Gemini setup needed"}</Badge>} />
+      <PageHeader eyebrow="A STUDY COMPANION" title="AI Mentor" description="Get unstuck, make a plan, or explore a tricky idea." actions={<Badge tone={providerStatus.configured ? "green" : "amber"}><span className={`status-dot ${providerStatus.configured ? "" : "amber-dot"}`} /> {providerStatus.configured ? `${providerStatus.provider} · ${providerStatus.model}` : "AI setup needed"}</Badge>} />
       <div className="mentor-layout">
         <div className="mentor-chat">
-          <div className="mentor-chat-head"><div className="mentor-identity"><div className="mentor-avatar"><img src="/assets/integrations/googlegemini.svg" alt="" /></div><span><strong>Gradus Mentor</strong><small><span className="online-dot" />{geminiConfigured ? "Gemini ready" : "Server setup required"}</small></span></div><Button disabled={sending} onClick={() => { setMessages([{ role: "assistant", text: openingMessage }]); setChatError(""); }}>New chat</Button></div>
-          <div className="chat-context"><span>Context</span><label><BookOpen size={13} /><select value={context} onChange={(event) => { const nextContext = event.target.value; setContext(nextContext); setMessages([{ role: "assistant", text: openingMessage }]); setChatError(""); }}><option value="workspace">Whole workspace</option>{subjects.map((subject) => <option key={subject.id} value={subject.id}>{subject.title}</option>)}</select><ChevronDown size={12} /></label><small>Gemini receives your profile plus this workspace or selected subject context.</small></div>
-          <div className="chat-messages" aria-live="polite" aria-busy={sending}>{messages.map((message, index) => <div className={`chat-message ${message.role}`} key={`${index}-${message.text.slice(0, 15)}`}>{message.role === "assistant" && <span className="chat-message-avatar"><Sparkles size={13} /></span>}<div><p>{message.text}</p>{message.role === "assistant" && index > 0 && <span className="ai-disclaimer"><Sparkles size={11} /> Gemini response · Verify academic advice</span>}</div></div>)}{sending && <p className="mentor-pending" role="status">Gemini is thinking…</p>}{chatError && <p className="mentor-chat-error" role="alert">{chatError}</p>}</div>
-          <div className="chat-input-area"><div className="chat-suggestions">{["Help me prioritize", "Explain a topic", "Make a study plan"].map((suggestion) => <button key={suggestion} disabled={sending} onClick={() => void submit(suggestion)}>{suggestion}</button>)}</div><form className="chat-input" onSubmit={(event) => { event.preventDefault(); void submit(input); }}><input value={input} onChange={(event) => setInput(event.target.value)} placeholder="Ask your mentor something..." aria-label="Message your mentor" maxLength={2000} /><button className="send-button" type="submit" disabled={!input.trim() || sending} aria-label="Send message"><Send size={16} /></button></form><span className="chat-disclaimer"><LockKeyhole size={11} />{geminiStatusError || "Your message and chosen study context are sent to Gemini; chat history is not stored."}</span></div>
+          <div className="mentor-chat-head"><div className="mentor-identity"><div className="mentor-avatar"><img src="/assets/integrations/googlegemini.svg" alt="" /></div><span><strong>Gradus Mentor</strong><small><span className="online-dot" />{providerStatus.configured ? `${providerStatus.provider} ready` : "Provider setup required"}</small></span></div><Button disabled={sending} onClick={() => { setMessages([{ role: "assistant", text: openingMessage }]); setChatError(""); }}>New chat</Button></div>
+          <div className="chat-context"><span>Context</span><label><BookOpen size={13} /><select value={context} onChange={(event) => { const nextContext = event.target.value; setContext(nextContext); setMessages([{ role: "assistant", text: openingMessage }]); setChatError(""); }}><option value="workspace">Whole workspace</option>{subjects.map((subject) => <option key={subject.id} value={subject.id}>{subject.title}</option>)}</select><ChevronDown size={12} /></label><small>Your profile and the chosen workspace or subject context go to the active provider.</small></div>
+          <div className="chat-messages" aria-live="polite" aria-busy={sending}>{messages.map((message, index) => <div className={`chat-message ${message.role}`} key={`${index}-${message.text.slice(0, 15)}`}>{message.role === "assistant" && <span className="chat-message-avatar"><Sparkles size={13} /></span>}<div><p>{message.text}</p>{message.role === "assistant" && index > 0 && <span className="ai-disclaimer"><Sparkles size={11} /> {providerStatus.provider} response · Verify academic advice</span>}</div></div>)}{sending && <p className="mentor-pending" role="status">AI is thinking…</p>}{chatError && <p className="mentor-chat-error" role="alert">{chatError}</p>}</div>
+          <div className="chat-input-area"><div className="chat-suggestions">{["Help me prioritize", "Explain a topic", "Make a study plan"].map((suggestion) => <button key={suggestion} disabled={sending} onClick={() => void submit(suggestion)}>{suggestion}</button>)}</div><form className="chat-input" onSubmit={(event) => { event.preventDefault(); void submit(input); }}><input value={input} onChange={(event) => setInput(event.target.value)} placeholder="Ask your mentor something..." aria-label="Message your mentor" maxLength={2000} /><button className="send-button" type="submit" disabled={!input.trim() || sending} aria-label="Send message"><Send size={16} /></button></form><span className="chat-disclaimer"><LockKeyhole size={11} />{providerStatus.error || (providerStatus.source === "browser" ? `Your prompt and chosen study context are sent directly to ${providerStatus.provider}; chat history is not saved.` : "Your message and chosen study context are sent to Gemini; chat history is not saved.")}</span></div>
         </div>
         <div className="mentor-side">
           <Panel title="Your targets" subtitle="From your study profile">
@@ -805,7 +831,7 @@ export function MentorPage({ data }: CommonPageProps) {
             <RoadmapPlatforms platforms={careerRoadmap.platforms.slice(0, 3)} />
           </Panel>
           <Panel title="Try asking" subtitle="Choose a starting point">{[{ icon: BookOpen, title: "Explain a topic", text: "Break down a tricky idea" }, { icon: CalendarDays, title: "Make a study plan", text: "Plan around your deadlines" }, { icon: Target, title: "Create practice", text: "Review with sample questions" }, { icon: Sparkles, title: "Find my next step", text: "Choose what to focus on" }].map(({ icon: Icon, title, text }) => <button className="mentor-prompt" key={title} onClick={() => submit(title)}><span><Icon size={16} /></span><strong>{title}<small>{text}</small></strong><ArrowRight size={13} /></button>)}</Panel>
-          <Panel className="mentor-notice"><span className="notice-shield"><LockKeyhole size={16} /></span><strong>Your context stays in your control</strong><p>Choose the whole active workspace or a single subject before sending a prompt.</p><span>Gemini responses can be inaccurate; verify academic decisions with your institution.</span></Panel>
+          <Panel className="mentor-notice"><span className="notice-shield"><LockKeyhole size={16} /></span><strong>Your context stays in your control</strong><p>Your prompt, recent chat history, and selected study context are sent to the active provider. Chat history is not saved by Gradus.</p><span>AI responses can be inaccurate; verify academic decisions with your institution.</span></Panel>
         </div>
       </div>
     </div>
@@ -1146,6 +1172,15 @@ export function SettingsPage({
   const [currentGpa, setCurrentGpa] = useState(data.currentGpa === null ? "" : String(data.currentGpa));
   const [targetGpa, setTargetGpa] = useState(data.targetGpa === null ? "" : String(data.targetGpa));
   const [gpaScale, setGpaScale] = useState(data.gpaScale);
+  const [browserAiSettings, setBrowserAiSettings] = useState<BrowserAiSettings>({ activeProvider: null, providers: {} });
+  const [selectedProvider, setSelectedProvider] = useState<BrowserAiProvider>("gemini");
+  const [providerModel, setProviderModel] = useState(defaultAiModels.gemini);
+  const [providerBaseUrl, setProviderBaseUrl] = useState("");
+  const [providerApiKey, setProviderApiKey] = useState("");
+  const [providerFeedback, setProviderFeedback] = useState("");
+  const [providerFeedbackType, setProviderFeedbackType] = useState<"success" | "error" | "">("");
+  const [providerSettingsError, setProviderSettingsError] = useState("");
+  const [testingProvider, setTestingProvider] = useState(false);
   useEffect(() => {
     setName(data.profileName);
     setInstitution(currentWorkspace(data).institution);
@@ -1155,6 +1190,95 @@ export function SettingsPage({
     setTargetGpa(data.targetGpa === null ? "" : String(data.targetGpa));
     setGpaScale(data.gpaScale);
   }, [data.profileName, data.workspaces, data.activeWorkspaceId, data.careerGoal, data.targetSkill, data.currentGpa, data.targetGpa, data.gpaScale]);
+  useEffect(() => {
+    try {
+      const settings = loadBrowserAiSettings();
+      const provider = settings.activeProvider ?? "gemini";
+      const config = settings.providers[provider];
+      setBrowserAiSettings(settings);
+      setSelectedProvider(provider);
+      setProviderModel(config?.model ?? defaultAiModels[provider]);
+      setProviderBaseUrl(config?.baseUrl ?? "");
+    } catch (error) {
+      setProviderSettingsError(error instanceof Error ? error.message : "Could not read the saved browser AI settings.");
+    }
+  }, []);
+  const selectedProviderConfig = browserAiSettings.providers[selectedProvider];
+  const getProviderFormConfig = (): BrowserAiProviderConfig => ({
+    provider: selectedProvider,
+    apiKey: providerApiKey.trim() || selectedProviderConfig?.apiKey || "",
+    model: providerModel.trim(),
+    ...(selectedProvider === "openai-compatible" ? { baseUrl: providerBaseUrl.trim() } : {}),
+  });
+  const changeSelectedProvider = (provider: BrowserAiProvider) => {
+    const config = browserAiSettings.providers[provider];
+    setSelectedProvider(provider);
+    setProviderModel(config?.model ?? defaultAiModels[provider]);
+    setProviderBaseUrl(config?.baseUrl ?? "");
+    setProviderApiKey("");
+    setProviderFeedback("");
+    setProviderFeedbackType("");
+  };
+  const saveSelectedProvider = () => {
+    try {
+      const settings = saveBrowserAiConfig(getProviderFormConfig());
+      setBrowserAiSettings(settings);
+      setProviderApiKey("");
+      setProviderFeedback(`${browserAiProviderLabels[selectedProvider]} is saved in this browser and active for the assistant.`);
+      setProviderFeedbackType("success");
+      setProviderSettingsError("");
+    } catch (error) {
+      setProviderFeedback(error instanceof Error ? error.message : "Could not save this AI provider.");
+      setProviderFeedbackType("error");
+    }
+  };
+  const activateSelectedProvider = () => {
+    try {
+      setBrowserAiSettings(activateBrowserAiProvider(selectedProvider));
+      setProviderFeedback(`${browserAiProviderLabels[selectedProvider]} is now active for the assistant.`);
+      setProviderFeedbackType("success");
+    } catch (error) {
+      setProviderFeedback(error instanceof Error ? error.message : "Could not activate this AI provider.");
+      setProviderFeedbackType("error");
+    }
+  };
+  const removeSelectedProvider = () => {
+    try {
+      setBrowserAiSettings(removeBrowserAiProvider(selectedProvider));
+      setProviderApiKey("");
+      setProviderFeedback(`${browserAiProviderLabels[selectedProvider]} settings were removed. The assistant will use server-side Gemini when available.`);
+      setProviderFeedbackType("success");
+    } catch (error) {
+      setProviderFeedback(error instanceof Error ? error.message : "Could not remove this AI provider.");
+      setProviderFeedbackType("error");
+    }
+  };
+  const testSelectedProvider = async () => {
+    setTestingProvider(true);
+    setProviderFeedback("Testing the connection. No settings have been saved or changed.");
+    setProviderFeedbackType("");
+    try {
+      await testBrowserAiConfig(getProviderFormConfig());
+      setProviderFeedback(`${browserAiProviderLabels[selectedProvider]} connection succeeded. The current form settings have not been saved.`);
+      setProviderFeedbackType("success");
+    } catch (error) {
+      setProviderFeedback(error instanceof Error ? error.message : "The AI provider connection test failed.");
+      setProviderFeedbackType("error");
+    } finally {
+      setTestingProvider(false);
+    }
+  };
+  const clearInvalidProviderSettings = () => {
+    try {
+      setBrowserAiSettings(clearBrowserAiSettings());
+      setProviderSettingsError("");
+      setProviderApiKey("");
+      setProviderFeedback("Saved browser AI settings were cleared.");
+      setProviderFeedbackType("success");
+    } catch (error) {
+      setProviderSettingsError(error instanceof Error ? error.message : "Could not clear the saved browser AI settings.");
+    }
+  };
   const currentGpaValue = currentGpa.trim() ? Number(currentGpa) : null;
   const targetGpaValue = targetGpa.trim() ? Number(targetGpa) : null;
   const validProfileGpas = [currentGpaValue, targetGpaValue].every((value) => value === null || (Number.isFinite(value) && value >= 0 && value <= gpaScale));
@@ -1182,7 +1306,29 @@ export function SettingsPage({
           </>}
           {tab === "Preferences" && <><div className="settings-section-head"><h2>Appearance & preferences</h2><p>Choose the feel of your study space.</p></div><div className="settings-option"><span><strong>Theme</strong><small>Choose the appearance of Gradus.</small></span><div className="theme-options">{(["dark", "light"] as const).map((theme) => <button key={theme} className={data.theme === theme ? "selected" : ""} onClick={() => onThemeChange(theme)}><span className={`theme-preview ${theme}`} />{theme === "dark" ? "Black" : "White"}{data.theme === theme && <Check size={13} />}</button>)}</div></div><div className="settings-option"><span><strong>Reduced motion</strong><small>Use fewer animations and transitions.</small></span><label className="switch"><input type="checkbox" checked={data.reducedMotion} onChange={(event) => onTogglePreference("reducedMotion", event.target.checked)} /><span /></label></div><div className="settings-option"><span><strong>Compact layout</strong><small>Bring more information into view.</small></span><label className="switch"><input type="checkbox" checked={data.compactLayout} onChange={(event) => onTogglePreference("compactLayout", event.target.checked)} /><span /></label></div><div className="settings-section-head settings-subsection"><h2>Notifications</h2><p>Choose which reminders you see in the app.</p></div>{([["Task deadlines", "deadlines"], ["Study reminders", "studyReminders"], ["Product updates", "productUpdates"]] as const).map(([item, key]) => <div className="settings-option" key={item}><span><strong>{item}</strong><small>In-app notification</small></span><label className="switch"><input type="checkbox" checked={data.notificationPreferences[key]} onChange={(event) => onTogglePreference(key, event.target.checked)} /><span /></label></div>)}</>}
           {tab === "Academic" && <><div className="settings-section-head"><h2>Academic preferences</h2><p>Personalize your academic planning workspace.</p></div><div className="settings-info-row"><span><GraduationCap size={16} /><strong>Default workspace</strong></span><Badge tone="purple">{currentWorkspace(data).name}</Badge></div><div className="settings-info-row"><span><CalendarDays size={16} /><strong>Academic calendar</strong></span><span>Semester-based · Demo</span></div><div className="settings-info-row"><span><BarChart3 size={16} /><strong>GPA scale</strong></span><span>{data.gpaScale === 100 ? "Percentage" : `${data.gpaScale}.0 scale`}</span></div><div className="settings-callout"><Target size={16} /><span><strong>Self-reported GPA goals</strong><small>{data.currentGpa === null ? "Add an achieved GPA when available." : `Current ${formatGpa(data.currentGpa, data.gpaScale)}.`} {data.targetGpa === null ? "Set a target in Profile settings." : `Target ${formatGpa(data.targetGpa, data.gpaScale)}.`} Gradus does not calculate official grades.</small></span></div></>}
-          {tab === "AI & privacy" && <><div className="settings-section-head"><h2>AI & privacy</h2><p>You stay in control of your learning context.</p></div><div className="settings-option"><span><strong>AI features</strong><small>AI is not configured in this frontend demo.</small></span><Badge tone="amber">Not connected</Badge></div><div className="settings-option"><span><strong>Allow workspace context</strong><small>Choose whether academic details can be shared with a future AI provider.</small></span><label className="switch"><input type="checkbox" /><span /></label></div><div className="settings-callout"><LockKeyhole size={16} /><span><strong>Nothing leaves your browser</strong><small>AI Mentor replies in this demo are sample text. No external service is contacted.</small></span></div><Button onClick={() => window.alert("There are no saved AI conversations in this demo.")}>Clear chat history</Button></>}
+          {tab === "AI & privacy" && <>
+            <div className="settings-section-head"><h2>AI & privacy</h2><p>Connect an AI model directly from this browser, or keep using the server-side Gemini configuration.</p></div>
+            <div className="ai-provider-active" role="status"><Sparkles size={15} /><span><strong>{browserAiSettings.activeProvider ? `${browserAiProviderLabels[browserAiSettings.activeProvider]} · ${browserAiSettings.providers[browserAiSettings.activeProvider]?.model ?? ""}` : "No browser provider active"}</strong><small>{browserAiSettings.activeProvider ? "The floating assistant and AI Mentor use this browser provider." : "The assistant uses server-side Gemini when it is configured."}</small></span></div>
+            {providerSettingsError && <div className="ai-provider-feedback error" role="alert"><span><strong>Saved settings need attention</strong><small>{providerSettingsError}</small><Button variant="danger" onClick={clearInvalidProviderSettings}>Clear saved provider settings</Button></span></div>}
+            <div className="ai-provider-security"><LockKeyhole size={15} /><span><strong>Browser storage is not a secure vault</strong><small>API keys are saved in this browser’s local storage and are not added to workspace data or sent to the Gradus database. To answer a prompt, the assistant sends your message, conversation history, and selected study context directly from this browser to the provider. The key is available to JavaScript running on this site. Use a restricted key with a low quota, review the provider’s terms and pricing, and rotate any key shared in chat or published in source code.</small></span></div>
+            <div className="ai-provider-saved-list" aria-label="Saved AI providers">
+              {(["gemini", "claude", "openai-compatible"] as const).filter((provider) => browserAiSettings.providers[provider]).map((provider) => <span className={browserAiSettings.activeProvider === provider ? "active" : ""} key={provider}><CheckCircle2 size={12} />{browserAiProviderLabels[provider]} · {browserAiSettings.providers[provider]?.model}</span>)}
+            </div>
+            <div className="ai-provider-form">
+              <label className="field-label">Provider<select className="field-control" value={selectedProvider} onChange={(event) => { const provider = event.currentTarget.value; if (provider === "gemini" || provider === "claude" || provider === "openai-compatible") changeSelectedProvider(provider); }}><option value="gemini">Google Gemini</option><option value="claude">Anthropic Claude</option><option value="openai-compatible">OpenAI-compatible API</option></select></label>
+              <label className="field-label">Model ID<input className="field-control" value={providerModel} onChange={(event) => setProviderModel(event.target.value)} placeholder="Enter the exact model ID" /></label>
+              {selectedProvider === "openai-compatible" && <label className="field-label wide">API base URL<input className="field-control" type="url" value={providerBaseUrl} onChange={(event) => setProviderBaseUrl(event.target.value)} placeholder="https://api.example.com/v1" /></label>}
+              <label className="field-label wide">API key<input className="field-control" type="password" autoComplete="new-password" value={providerApiKey} onChange={(event) => setProviderApiKey(event.target.value)} placeholder={selectedProviderConfig ? "Saved key is hidden — enter to replace" : "Paste provider API key"} /></label>
+              <p className="ai-provider-help">{selectedProvider === "gemini" ? <>Create a key in <a href="https://aistudio.google.com/app/apikey" target="_blank" rel="noreferrer">Google AI Studio</a>. Use a model ID available to your API project.</> : selectedProvider === "claude" ? <>Create a key in <a href="https://console.anthropic.com/settings/keys" target="_blank" rel="noreferrer">Anthropic Console</a>. Claude browser access is explicitly enabled; this exposes the key to browser code, and Anthropic or browser CORS policies may restrict requests.</> : "Enter an OpenAI-compatible provider’s API base URL and exact model ID. Free tiers and browser CORS support vary by provider; only use services you trust."} Testing sends a short connection-check prompt to the selected provider.</p>
+            </div>
+            <div className="ai-provider-actions">
+              <Button variant="primary" onClick={saveSelectedProvider}>Save & use this provider</Button>
+              <Button onClick={testSelectedProvider} disabled={testingProvider}>{testingProvider ? "Testing…" : "Test connection"}</Button>
+              {selectedProviderConfig && browserAiSettings.activeProvider !== selectedProvider && <button type="button" onClick={activateSelectedProvider}>Use saved setup</button>}
+              {selectedProviderConfig && <button type="button" onClick={removeSelectedProvider}>Remove saved key</button>}
+            </div>
+            {providerFeedback && <div className={`ai-provider-feedback ${providerFeedbackType}`} role={providerFeedbackType === "error" ? "alert" : "status"}><span>{providerFeedback}</span></div>}
+          </>}
           {tab === "Data" && <>
             <div className="settings-section-head"><h2>Your data</h2><p>Export or reset this browser's demo data.</p></div>
             <div className={`settings-sync-status ${workspaceSync}`} role={workspaceSync === "conflict" ? "alert" : "status"}>
@@ -1209,7 +1355,8 @@ export function HelpPage({ onNavigate }: CommonPageProps) {
   const faqs = [
     ["Can I connect my university account?", "Not in this frontend demo. University and LMS integrations require a supported API, your consent, and a connected backend."],
     ["Are these subjects and deadlines real?", "No. This workspace is seeded with clearly illustrative demo data. You can try local interactions, but nothing syncs to a server."],
-    ["Does the AI Mentor use a real AI model?", "No. Mentor responses are sample preview messages. A model provider and server-side setup will be required."],
+    ["Does the AI Mentor use a real AI model?", "Yes, when configured. Choose Gemini, Claude, or an OpenAI-compatible provider in Settings → AI & privacy, or configure server-side Gemini on Vercel."],
+    ["Where are browser AI keys stored?", "Browser provider keys are saved in this browser's local storage, not Gradus workspace data. Prompts and selected study context go directly to the configured provider. Local storage is not a secure vault; use restricted keys and review provider pricing."],
     ["Can I export my data?", "Yes. Open Settings → Data to download your current browser demo state as JSON."],
   ];
   return <div className="page-content"><PageHeader eyebrow="HERE WHEN YOU NEED US" title="Help & plans" description="A little guidance for your Gradus workspace." /><div className="help-layout"><div><Panel title="Frequently asked" subtitle="A few helpful answers">{faqs.map(([question, answer], index) => <div className="faq-item" key={question}><button onClick={() => setOpen(open === index ? null : index)}><strong>{question}</strong><ChevronDown size={15} className={open === index ? "rotated" : ""} /></button>{open === index && <p>{answer}</p>}</div>)}</Panel><Panel title="Need a hand?" subtitle="We’re happy to help"><p className="help-copy">Gradus is being built as your academic home base. Account support will be available when sign-in is implemented.</p><Button onClick={() => onNavigate("Settings")} icon={<ArrowRight size={14} />}>Open settings</Button></Panel></div><div className="help-side"><Panel className="plan-card"><span className="plan-spark"><Sparkles size={17} /></span><span className="eyebrow">GRADUS PREVIEW</span><h2>Your academic journey,<br />with room to grow.</h2><p>Everything you see here is a frontend preview. Plans and billing aren't available yet.</p><Badge tone="purple">Demo · No billing</Badge></Panel><Panel title="About Gradus"><div className="about-row"><span>Product</span><strong>Gradus</strong></div><div className="about-row"><span>Version</span><strong>Frontend preview · 0.1.0</strong></div><div className="about-row"><span>Storage</span><strong>This browser only</strong></div></Panel></div></div></div>;

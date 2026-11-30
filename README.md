@@ -1,6 +1,6 @@
 # Gradus academic workspace
 
-Gradus is a responsive academic planning workspace with Vercel API routes for browser-bound workspace persistence, Google Gemini mentor replies, and Google Classroom, Calendar, and Gmail actions. Login/signup and other provider integrations are not part of this phase.
+Gradus is a responsive academic planning workspace with Vercel API routes for browser-bound workspace persistence, Google Gemini mentor replies, and Google Classroom, Calendar, and Gmail actions. Users can also configure Gemini, Claude, or an OpenAI-compatible AI provider directly in their browser. Login/signup and other provider integrations are not part of this phase.
 
 ## Run locally
 
@@ -24,7 +24,7 @@ On a fresh browser, onboarding collects the student's name, institution, degree,
 - Calendar and deadline management
 - Learning path and local focus timer
 - Sample MCQ practice with answer review
-- Live Google Gemini mentor and assistant, with workspace or subject context. The floating assistant launcher appears throughout the workspace except on Home, which has its own assistant entry.
+- AI mentor and assistant with workspace or subject context. Use server-side Gemini or configure Gemini, Claude, or an OpenAI-compatible provider in **Settings → AI & privacy**. The floating assistant launcher appears throughout the workspace except on Home, which has its own assistant entry.
 - Tools catalog and custom external links
 - Google OAuth connection, Classroom coursework import, Google Calendar sync for open tasks, and explicit Gmail sending (requires server setup)
 - Analytics, notifications, settings, data export, help, and plan preview
@@ -53,6 +53,8 @@ Import this folder as a Vercel project. Use `npm run build` as the build command
 
 Add the Gemini key through Vercel's Environment Variables page or `vercel env add GEMINI_API_KEY`. **Do not commit, paste into source code, or deploy a `.env` file.** The key previously pasted into chat should be revoked and replaced before configuring Vercel. To use Vercel CLI locally, put a separate development key in your ignored `.env.local`.
 
+Alternatively, a user can set a Gemini, Claude, or OpenAI-compatible API key in **Settings → AI & privacy**. These browser-provider keys are stored in that browser's local storage, separately from workspace data, and are not sent to Gradus API routes or Neon. Prompts, recent conversation history, and selected academic context are sent directly from the browser to the chosen provider. Browser storage is not a secure vault: site JavaScript can access the key, provider CORS policies may block requests, and provider usage may incur charges. Use restricted keys with low quotas and remove them when no longer needed. Anthropic browser access is explicitly enabled, which exposes the key to browser code.
+
 In Google Cloud Console, enable the Google Classroom API, Google Calendar API, and Gmail API. Configure an OAuth consent screen and a Web application OAuth client. Add the exact callback URL above as an authorized redirect URI. The app requests OpenID/email, read-only Classroom coursework, Calendar event management, and Gmail send scopes. Configure the consent screen and publishing status to meet Google's requirements for your intended audience; Gmail and Classroom scopes may require review or a Workspace administrator's approval.
 
 The Tools page lets a user import due-dated coursework into the active workspace (repeated imports are deduplicated), sync open tasks to the primary Google Calendar, and compose and send Gmail. These are explicit user actions. Calendar events are matched by a private Gradus task ID so re-syncs update existing events. Workspace data and OAuth tokens are encrypted before storage in Neon.
@@ -61,6 +63,6 @@ The app intentionally has no login/signup in this phase. A random HTTP-only brow
 
 Workspace sync status is available in **Settings → Data**: **Synced**, **Checking**, **Local only**, or **Conflict**. When the Vercel API or Neon database is unavailable, changes are saved only in the current browser and are not guaranteed to upload later. Export local changes from **Settings → Data** before clearing browser storage, switching devices, or restoring cloud sync.
 
-Mentor prompts and a limited academic context (profile goals, GPA targets, subjects, and upcoming tasks) are sent to Gemini when a user submits a prompt. Chat history is held in page memory and is not stored server-side. The API limits message sizes and requests per browser session. Gemini responses can be inaccurate; verify academic decisions with your institution. Gemini is chat-only in this phase and does not autonomously send emails or change calendars.
+Mentor prompts and a limited academic context (profile goals, GPA targets, the active workspace or selected subject, and up to five upcoming tasks) are sent to the active provider when a user submits a prompt. Browser-provider requests go directly from the user's browser; server-side Gemini requests pass through the Vercel API. Chat history is held in page memory and is not stored server-side. The server API limits message sizes and requests per browser session. AI responses can be inaccurate; verify academic decisions with your institution. The assistant does not autonomously send emails or change calendars.
 
 WhatsApp, Instagram, Outlook, Notion, Trello, GitHub actions, and billing are not connected. They require separate provider app credentials and/or business-account setup.

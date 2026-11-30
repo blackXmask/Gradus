@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState } from "react";
 import {
-  Bot, MessageCircle, Send, Settings2, ShieldCheck, Sparkles, X,
+  ArrowRight, Bot, MessageCircle, Send, Settings2, ShieldCheck, Sparkles, X,
 } from "lucide-react";
-import { askGemini, getGeminiStatus, type GeminiTurn } from "./backend";
+import { askStudyAssistant, createAiStudyContext, getAssistantProviderStatus, type AssistantProviderStatus } from "./aiProvider";
+import type { GeminiTurn } from "./backend";
 import type { AppData } from "./types";
 
 type Message = GeminiTurn;
@@ -16,9 +17,14 @@ export function AssistantWidget({ data, promptRequest, onPromptHandled, showLaun
 }) {
   const [open, setOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
-  const [model, setModel] = useState("");
-  const [aiConfigured, setAiConfigured] = useState(false);
-  const [statusError, setStatusError] = useState("");
+  const [providerStatus, setProviderStatus] = useState<AssistantProviderStatus>({
+    configured: false,
+    provider: "Google Gemini",
+    model: "",
+    source: "server",
+    error: "",
+  });
+  const aiConfigured = providerStatus.configured;
   const [input, setInput] = useState("");
   const [sending, setSending] = useState(false);
   const [messageError, setMessageError] = useState("");
@@ -31,16 +37,25 @@ export function AssistantWidget({ data, promptRequest, onPromptHandled, showLaun
 
   useEffect(() => {
     let active = true;
-    void getGeminiStatus()
-      .then((status) => {
-        if (!active) return;
-        setAiConfigured(status.configured);
-        setModel(status.model);
-      })
-      .catch((error: unknown) => {
-        if (active) setStatusError(error instanceof Error ? error.message : "Could not check Gemini status.");
-      });
-    return () => { active = false; };
+    const refreshStatus = () => {
+      void getAssistantProviderStatus()
+        .then((status) => { if (active) setProviderStatus(status); })
+        .catch((error: unknown) => {
+          if (active) setProviderStatus({
+            configured: false,
+            provider: "AI provider",
+            model: "",
+            source: "server",
+            error: error instanceof Error ? error.message : "Could not read the saved AI provider settings.",
+          });
+        });
+    };
+    refreshStatus();
+    window.addEventListener("gradus:ai-config-changed", refreshStatus);
+    return () => {
+      active = false;
+      window.removeEventListener("gradus:ai-config-changed", refreshStatus);
+    };
   }, []);
 
   useEffect(() => {
@@ -70,7 +85,11 @@ export function AssistantWidget({ data, promptRequest, onPromptHandled, showLaun
     setMessages((previous) => [...previous, { role: "user", text: trimmed }]);
     try {
       const history = messages.slice(1).slice(-12);
-      const answer = await askGemini({ message: trimmed, history });
+      const answer = await askStudyAssistant({
+        message: trimmed,
+        history,
+        systemContext: createAiStudyContext(data),
+      });
       setMessages((previous) => [...previous, { role: "assistant", text: answer }]);
     } catch (error) {
       setMessageError(error instanceof Error ? error.message : "The assistant could not complete this request.");
@@ -96,8 +115,8 @@ export function AssistantWidget({ data, promptRequest, onPromptHandled, showLaun
     <div className="assistant-widget">
       {open && <section className="assistant-panel" role="dialog" aria-modal="false" aria-labelledby="assistant-title">
         <header className="assistant-panel-head">
-          <span className="assistant-brand-icon"><img src="/assets/integrations/googlegemini.svg" alt="" /></span>
-          <span className="assistant-brand-copy"><strong id="assistant-title">Gradus assistant</strong><small><i className={aiConfigured ? "ready" : ""} /> {aiConfigured ? "Gemini connected" : "Gemini setup needed"}</small></span>
+          <span className="assistant-brand-icon"><Sparkles size={16} /></span>
+          <span className="assistant-brand-copy"><strong id="assistant-title">Gradus assistant</strong><small><i className={aiConfigured ? "ready" : ""} /> {aiConfigured ? `${providerStatus.provider} connected` : "AI setup needed"}</small></span>
           <button className={`assistant-icon-button ${settingsOpen ? "active" : ""}`} onClick={() => setSettingsOpen((value) => !value)} aria-label={settingsOpen ? "Back to chat" : "Assistant settings"} title={settingsOpen ? "Back to chat" : "Assistant settings"}>
             {settingsOpen ? <MessageCircle size={17} /> : <Settings2 size={17} />}
           </button>
@@ -107,21 +126,22 @@ export function AssistantWidget({ data, promptRequest, onPromptHandled, showLaun
         {settingsOpen ? <div className="assistant-settings">
           <div className="assistant-settings-intro">
             <span className="assistant-settings-icon"><ShieldCheck size={17} /></span>
-            <strong>Secure AI setup</strong>
-            <p>Gradus sends requests to Gemini from the Vercel backend. Your API key is never entered or stored in this browser.</p>
+            <strong>Choose your AI provider</strong>
+            <p>Add Gemini, Claude, or a compatible model in Settings → AI & privacy. Browser keys stay in this browser and are sent directly to the provider.</p>
           </div>
           <div className={`assistant-key-status ${aiConfigured ? "" : "assistant-status-missing"}`} role="status">
-            {aiConfigured ? <><Sparkles size={13} /> Ready · {model}</> : <>{statusError || "Add GEMINI_API_KEY to Vercel Environment Variables, then redeploy."}</>}
+            {aiConfigured ? <><Sparkles size={13} /> Ready · {providerStatus.provider} · {providerStatus.model}</> : <>{providerStatus.error || "Choose a browser provider in Settings, or configure server-side Gemini on Vercel."}</>}
           </div>
-          <div className="assistant-security-note"><ShieldCheck size={15} /><span><strong>Choose what you share</strong><small>Your message and active study context are sent to Google Gemini to generate a response. Avoid sharing passwords, access tokens, or other sensitive information.</small></span></div>
+          <button className="assistant-open-ai-settings" onClick={() => { window.dispatchEvent(new CustomEvent("gradus:page", { detail: "Settings" })); closeAssistant(); }}>Open AI & privacy settings <ArrowRight size={14} /></button>
+          <div className="assistant-security-note"><ShieldCheck size={15} /><span><strong>Protect your key</strong><small>Browser storage is not a secure vault. Your prompt and selected study context go directly to the active provider; avoid sharing passwords or sensitive information.</small></span></div>
         </div> : <>
-          <div className="assistant-context"><Bot size={14} /><span>Using your active workspace</span><span className="assistant-demo-badge">{aiConfigured ? "GEMINI" : "SETUP"}</span></div>
+          <div className="assistant-context"><Bot size={14} /><span>Using your active workspace</span><span className="assistant-demo-badge">{aiConfigured ? providerStatus.provider.split(" ")[0].toUpperCase() : "SETUP"}</span></div>
           <div className="assistant-messages" ref={messageListRef} role="log" aria-live="polite" aria-relevant="additions text" aria-busy={sending}>
             {messages.map((message, index) => <div className={`assistant-message ${message.role}`} key={`${index}-${message.text.slice(0, 18)}`}>
               {message.role === "assistant" && <span className="assistant-message-icon"><Sparkles size={12} /></span>}
               <div>{message.text}</div>
             </div>)}
-            {sending && <div className="assistant-pending" role="status">Gemini is thinking…</div>}
+            {sending && <div className="assistant-pending" role="status">AI is thinking…</div>}
             {messageError && <p className="assistant-form-error" role="alert">{messageError}</p>}
           </div>
           {messages.length === 1 && <div className="assistant-prompts">
@@ -131,7 +151,7 @@ export function AssistantWidget({ data, promptRequest, onPromptHandled, showLaun
             <input ref={inputRef} value={input} onChange={(event) => setInput(event.target.value)} placeholder="Ask about your study plan..." aria-label="Message the Gradus assistant" maxLength={2000} />
             <button type="submit" disabled={!input.trim() || sending} aria-label="Send message"><Send size={15} /></button>
           </form>
-          <div className="assistant-disclaimer">Gemini receives your message and active workspace context · Do not share secrets</div>
+          <div className="assistant-disclaimer">{providerStatus.source === "browser" ? `Your prompt and study context go directly to ${providerStatus.provider} · Provider usage may be billed` : "Your message and active study context are sent to Gemini · Do not share secrets"}</div>
         </>}
       </section>}
       {showLauncher && <button
