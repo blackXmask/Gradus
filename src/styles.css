@@ -85,8 +85,6 @@
 :root[data-theme="light"] .landing-pill { color: #6444d9; }
 :root[data-theme="light"] .landing-hero-copy > p { color: var(--text-2); }
 :root[data-theme="light"] .landing-feature-strip { background: var(--surface); }
-:root[data-theme="light"] .preview-floating-card { border-color: var(--line); background: rgba(255, 255, 255, .96); }
-:root[data-theme="light"] .preview-floating-card > svg { color: var(--purple); }
 :root[data-theme="light"] .theme-options button.selected { color: #5639bd; }
 :root[data-theme="light"] .onboarding-progress > div.step-done > span { color: #5639bd; background: #f0ebff; }
 :root[data-theme="light"] .onboarding-progress > div.step-done > small { color: #5639bd; }
@@ -1153,21 +1151,10 @@ a { color: inherit; text-decoration: none; }
 .landing-avatar-stack i:nth-child(2) { background: linear-gradient(145deg, #719eaa, #4a637f); }
 .landing-avatar-stack i:nth-child(3) { background: linear-gradient(145deg, #d79a69, #856052); }
 .landing-proof-dot { width: 3px; height: 3px; margin: 0 1px; border-radius: 50%; background: #77748b; }
-.landing-preview-wrap { position: relative; z-index: 1; min-width: 0; perspective: 1300px; }
+.landing-preview-wrap { position: relative; z-index: 1; min-width: 0; }
 .landing-preview-glow { position: absolute; inset: 12% 9% 3%; border-radius: 50%; background: rgba(103, 70, 219, .28); filter: blur(70px); }
-.landing-preview-frame { position: relative; overflow: visible; padding: 0 0 24px; border: 1px solid rgba(166, 142, 255, .3); border-radius: 13px; background: #0e0e1a; box-shadow: 0 23px 65px rgba(0,0,0,.4), 0 0 28px rgba(131, 94, 255, .13); transform: rotateY(-7deg) rotateX(1deg); }
-.preview-window-bar { display: flex; align-items: center; justify-content: space-between; height: 29px; padding: 0 11px; border-bottom: 1px solid rgba(167, 162, 204, .12); color: #77758b; font-size: 7px; }
-.preview-window-bar > span:first-child { display: flex; gap: 4px; }
-.preview-window-bar i { width: 5px; height: 5px; border-radius: 50%; background: #8768e8; }
-.preview-window-bar i:nth-child(2) { background: #66637c; }
-.preview-window-bar i:nth-child(3) { background: #3a394b; }
-.landing-preview-frame > img { display: block; width: 100%; aspect-ratio: 1.5; object-fit: cover; object-position: center; border-radius: 0 0 9px 9px; opacity: .9; }
-.preview-floating-card { position: absolute; right: -24px; bottom: 0; display: flex; align-items: center; gap: 8px; min-width: 195px; padding: 10px; border: 1px solid rgba(185, 164, 255, .23); border-radius: 9px; background: rgba(18, 17, 31, .94); box-shadow: var(--shadow); }
-.preview-float-icon { display: grid; width: 27px; height: 27px; place-items: center; border-radius: 8px; color: #c2aaff; background: rgba(151, 115, 255, .15); }
-.preview-floating-card > span:nth-child(2) { display: flex; flex: 1; flex-direction: column; gap: 3px; }
-.preview-floating-card strong { font-size: 9px; }
-.preview-floating-card small { color: var(--muted); font-size: 8px; }
-.preview-floating-card > svg { color: var(--green); }
+.landing-preview-frame { position: relative; }
+.landing-preview-frame > img { display: block; width: 100%; height: auto; object-fit: contain; filter: drop-shadow(0 22px 42px rgba(0, 0, 0, .28)); }
 .landing-orbit { position: absolute; z-index: -1; width: 155px; height: 155px; border: 1px solid rgba(152, 121, 255, .15); border-radius: 50%; pointer-events: none; }
 .landing-orbit-one { top: -25px; right: 1%; }
 .landing-orbit-two { right: 15%; bottom: 0; width: 75px; height: 75px; border-color: rgba(83, 214, 223, .12); }
@@ -1322,9 +1309,6 @@ a { color: inherit; text-decoration: none; }
   .landing-hero-copy > p { max-width: 360px; font-size: 10px; }
   .landing-proof { flex-wrap: wrap; row-gap: 6px; margin-top: 16px; }
   .landing-preview-wrap { width: calc(100% - 7px); margin: 0 auto; }
-  .landing-preview-frame { padding-bottom: 16px; border-radius: 10px; transform: none; }
-  .landing-preview-frame > img { aspect-ratio: 1.45; }
-  .preview-floating-card { right: 4px; bottom: 0; min-width: 160px; padding: 7px; }
   .landing-orbit-one { top: -17px; right: -5px; width: 90px; height: 90px; }
   .landing-orbit-two { right: auto; bottom: -10px; left: -12px; width: 54px; height: 54px; }
   .landing-scroll-hint { display: none; }
