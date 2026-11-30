@@ -1,0 +1,887 @@
+import { useEffect, useState } from "react";
+import {
+  ArrowDownRight, ArrowRight, ArrowUpRight, BarChart3, Bell, BookOpen, Check, CheckCircle2,
+  CalendarDays, ChevronDown, ChevronLeft, ChevronRight, Circle, Clock3, ExternalLink, FileText, Filter,
+  Flame, GraduationCap, Layers3, Link2, ListChecks, LockKeyhole, Map as MapIcon, MoreHorizontal, NotebookPen, Play,
+  Plus, Send, Settings2, Sparkles, Target, Timer, Upload, WandSparkles, X,
+} from "lucide-react";
+import {
+  Badge, Button, EmptyState, PageHeader, Panel, ProgressBar,
+} from "./components";
+import { Logo } from "./components";
+import { dueLabel } from "./types";
+import { formatGpa, getCareerRoadmap, getGpaGuidance, getPlatformUrl } from "./personalization";
+import type { AppData, Notice, PageId, Subject, Task, Topic } from "./types";
+
+type CommonPageProps = {
+  data: AppData;
+  onNavigate: (page: PageId) => void;
+};
+
+const currentWorkspace = (data: AppData) =>
+  data.workspaces.find((item) => item.id === data.activeWorkspaceId) ?? data.workspaces[0];
+
+const workspaceSubjects = (data: AppData) =>
+  data.subjects.filter((subject) => subject.workspaceId === data.activeWorkspaceId);
+
+const workspaceTasks = (data: AppData) =>
+  data.tasks.filter((task) => task.workspaceId === data.activeWorkspaceId);
+
+function RoadmapPlatforms({ platforms }: { platforms: string[] }) {
+  return <div className="roadmap-chip-list platform">{platforms.map((platform) => {
+    const url = getPlatformUrl(platform);
+    return url
+      ? <a key={platform} href={url} target="_blank" rel="noreferrer">{platform}<ExternalLink size={10} /></a>
+      : <span key={platform}>{platform}</span>;
+  })}</div>;
+}
+
+function greeting() {
+  const hour = new Date().getHours();
+  return hour < 12 ? "Good morning" : hour < 18 ? "Good afternoon" : "Good evening";
+}
+
+export function LandingPage({ onNavigate }: { onNavigate: (page: PageId) => void }) {
+  return <div className="landing-page">
+    <header className="landing-nav"><button onClick={() => onNavigate("Welcome")} aria-label="Gradus home"><Logo /></button>
+      <nav><a href="#landing-features">Product</a><a href="#landing-workflow">How it works</a><button onClick={() => onNavigate("Help & plans")}>About</button></nav>
+      <div><button className="landing-open-demo" onClick={() => onNavigate("Home")}>Open demo</button><Button variant="primary" onClick={() => onNavigate("Onboarding")}>Set up workspace <ArrowRight size={14} /></Button></div>
+    </header>
+    <main>
+      <section className="landing-hero">
+        <div className="landing-hero-copy"><span className="landing-pill"><Sparkles size={12} /> YOUR ACADEMIC HOME BASE</span><h1>Your whole degree.<br /><span>In one place.</span></h1><p>Bring your courses, deadlines, study plans and progress together. Make the next step feel a little clearer.</p><div className="landing-actions"><Button variant="primary" onClick={() => onNavigate("Onboarding")}>Build your workspace <ArrowRight size={15} /></Button><button className="landing-secondary" onClick={() => onNavigate("Home")}><Play size={14} /> Explore the demo</button></div><div className="landing-proof"><span className="landing-avatar-stack"><i>A</i><i>M</i><i>J</i></span><span>Made for your real academic journey</span><span className="landing-proof-dot" /><span>Always in your control</span></div></div>
+        <div className="landing-preview-wrap"><div className="landing-preview-glow" /><div className="landing-preview-frame"><div className="preview-window-bar"><span><i /><i /><i /></span><span>gradus.app / workspace</span><span>•••</span></div><img src="/assets/gradus-ui-showcase.png" alt="Gradus workspace preview showing academic dashboard, degree map, study tools and analytics" /><div className="preview-floating-card"><span className="preview-float-icon"><GraduationCap size={15} /></span><span><strong>One clear view</strong><small>See your whole academic journey</small></span><CheckCircle2 size={15} /></div></div><span className="landing-orbit landing-orbit-one" /><span className="landing-orbit landing-orbit-two" /></div>
+        <div className="landing-scroll-hint"><span /> SCROLL TO EXPLORE</div>
+      </section>
+      <section className="landing-feature-strip" id="landing-features"><div><span className="landing-feature-icon"><MapIcon size={17} /></span><span><strong>Plan your degree</strong><small>Semesters, subjects and prerequisites</small></span></div><div><span className="landing-feature-icon cyan"><CalendarDays size={17} /></span><span><strong>Stay ahead</strong><small>Deadlines that don't slip through</small></span></div><div><span className="landing-feature-icon green"><BookOpen size={17} /></span><span><strong>Learn with intention</strong><small>Topics, focus and practice</small></span></div><div><span className="landing-feature-icon amber"><BarChart3 size={17} /></span><span><strong>See your progress</strong><small>Small wins, made visible</small></span></div></section>
+      <section className="landing-workflow" id="landing-workflow"><div className="landing-section-heading"><span className="eyebrow">YOUR JOURNEY, BETTER ORGANIZED</span><h2>Make room for what matters.</h2><p>One calm workspace to help you understand the plan, stay on top of the work, and keep moving forward.</p></div><div className="landing-workflow-grid"><article><span>01</span><div className="workflow-icon"><Layers3 size={18} /></div><h3>See the whole picture</h3><p>Map your degree, connect prerequisites, and know where you are in the journey.</p></article><article><span>02</span><div className="workflow-icon"><ListChecks size={18} /></div><h3>Make the next step easy</h3><p>Gather assignments, exams, and study sessions in one thoughtful plan.</p></article><article><span>03</span><div className="workflow-icon"><Sparkles size={18} /></div><h3>Build lasting understanding</h3><p>Organize topics, notes and practice around the subjects you're learning.</p></article></div></section>
+      <section className="landing-bottom-cta"><div><span className="eyebrow">START WHERE YOU ARE</span><h2>Your next step can start today.</h2><p>Create a study workspace that grows with your goals.</p></div><Button variant="primary" onClick={() => onNavigate("Onboarding")}>Set up your workspace <ArrowRight size={15} /></Button></section>
+    </main>
+    <footer className="landing-footer"><Logo /><span>Thoughtful tools for the journey ahead.</span><small>Gradus frontend preview · No account required</small></footer>
+  </div>;
+}
+
+export function OnboardingPage({ data, required, onNavigate, onComplete }: {
+  data: AppData;
+  required: boolean;
+  onNavigate: (page: PageId) => void;
+  onComplete: (profile: {
+    name: string;
+    program: string;
+    institution: string;
+    totalCredits: number;
+    profileName: string;
+    currentGpa: number | null;
+    targetGpa: number | null;
+    gpaScale: number;
+    careerGoal: string;
+    targetSkill: string;
+  }) => void;
+}) {
+  const existingWorkspace = data.onboardingComplete ? currentWorkspace(data) : undefined;
+  const [step, setStep] = useState(0);
+  const [profileName, setProfileName] = useState(data.onboardingComplete ? data.profileName : "");
+  const [name, setName] = useState(existingWorkspace?.name ?? "");
+  const [program, setProgram] = useState(existingWorkspace?.program ?? "");
+  const [institution, setInstitution] = useState(existingWorkspace?.institution ?? "");
+  const [credits, setCredits] = useState(existingWorkspace?.totalCredits ?? 120);
+  const [currentGpa, setCurrentGpa] = useState(data.onboardingComplete && data.currentGpa !== null ? String(data.currentGpa) : "");
+  const [targetGpa, setTargetGpa] = useState(data.onboardingComplete && data.targetGpa !== null ? String(data.targetGpa) : "");
+  const [gpaScale, setGpaScale] = useState(data.gpaScale || 4);
+  const [careerGoal, setCareerGoal] = useState(data.onboardingComplete ? data.careerGoal : "");
+  const [targetSkill, setTargetSkill] = useState(data.onboardingComplete ? data.targetSkill : "");
+  const [fileName, setFileName] = useState("");
+  const steps = ["Welcome", "Profile", "Goals", "Roadmap"];
+  const roadmap = getCareerRoadmap(careerGoal, targetSkill);
+  const currentGpaValue = currentGpa.trim() ? Number(currentGpa) : null;
+  const targetGpaValue = targetGpa.trim() ? Number(targetGpa) : null;
+  const validGpa = (value: string) => !value.trim() || (Number.isFinite(Number(value)) && Number(value) >= 0 && Number(value) <= gpaScale);
+  const canContinueProfile = profileName.trim() && name.trim() && program.trim() && institution.trim() && Number.isFinite(credits) && credits > 0;
+  const canContinueGoals = careerGoal.trim() && targetGpa.trim() && validGpa(currentGpa) && validGpa(targetGpa);
+  const careerOptions = ["Software Engineer", "Cybersecurity Analyst", "Data Scientist", "Product Designer"];
+  return <div className="onboarding-page">
+    <header className="onboarding-head"><button onClick={() => onNavigate("Welcome")} aria-label="Back to Gradus welcome"><Logo /></button><span>PERSONAL STUDY SETUP <i /> {step + 1} OF {steps.length}</span>{!required && <button className="onboarding-skip" onClick={() => onNavigate("Home")}>Skip setup</button>}</header>
+    <div className="onboarding-progress">{steps.map((item, index) => <div className={index <= step ? "step-done" : ""} key={item}><span>{index < step ? <Check size={12} /> : index + 1}</span><small>{item}</small></div>)}</div>
+    <main className="onboarding-card">
+      {step === 0 && <div className="onboarding-welcome"><div className="onboarding-art"><img src="/assets/calm-productivity-hero.png" alt="" /></div><span className="landing-pill"><Sparkles size={12} /> A LITTLE MORE CLARITY, RIGHT THIS WAY</span><h1>Build a study plan<br /><em>around your goals.</em></h1><p>Tell Gradus what you're studying and where you want to go. Your workspace will bring your degree, GPA goals, skills, and next steps together.</p><div className="onboarding-benefits"><span><CheckCircle2 size={14} /> Your own degree map</span><span><CheckCircle2 size={14} /> A career-focused roadmap</span><span><CheckCircle2 size={14} /> GPA and study guidance</span></div><Button variant="primary" onClick={() => setStep(1)}>Personalize my workspace <ArrowRight size={14} /></Button></div>}
+      {step === 1 && <div className="onboarding-form"><span className="eyebrow">STEP 1 · ABOUT YOU</span><h1>Start with your study profile.</h1><p>We use this to shape your degree workspace and recommendations.</p><label className="field-label">Your name<input className="field-control" autoComplete="name" value={profileName} onChange={(event) => setProfileName(event.target.value)} placeholder="e.g. Alex Morgan" required /></label><label className="field-label">University or institution<input className="field-control" autoComplete="organization" value={institution} onChange={(event) => setInstitution(event.target.value)} placeholder="e.g. Northstar University (or Independent)" required /></label><div className="form-two-col"><label className="field-label">Workspace name<input className="field-control" value={name} onChange={(event) => setName(event.target.value)} placeholder="e.g. BS Computer Science" required /></label><label className="field-label">Degree or program<input className="field-control" value={program} onChange={(event) => setProgram(event.target.value)} placeholder="e.g. BS Computer Science" required /></label></div><div className="form-two-col"><label className="field-label">Target degree credits<input className="field-control" type="number" min="1" step="1" value={credits} onChange={(event) => setCredits(Number(event.target.value))} /></label><span className="onboarding-field-hint">You can adjust your degree structure later.</span></div><div className="onboarding-actions"><Button variant="secondary" onClick={() => setStep(0)}>Back</Button><Button variant="primary" disabled={!canContinueProfile} onClick={() => setStep(2)}>Continue <ArrowRight size={14} /></Button></div></div>}
+      {step === 2 && <div className="onboarding-form"><span className="eyebrow">STEP 2 · ACADEMIC AND CAREER GOALS</span><h1>What are you aiming for?</h1><p>Set a career direction, a skill to build, and a GPA target. You can adjust these later.</p><label className="field-label">Future career goal<input className="field-control" value={careerGoal} onChange={(event) => setCareerGoal(event.target.value)} placeholder="e.g. Cybersecurity analyst" required /></label><div className="onboarding-program-chips"><span>Popular paths</span>{careerOptions.map((item) => <button className={careerGoal === item ? "selected" : ""} key={item} onClick={() => { setCareerGoal(item); if (!targetSkill.trim()) setTargetSkill(getCareerRoadmap(item).skills[0]); }}>{item}</button>)}</div><label className="field-label">Top skill to build<input className="field-control" value={targetSkill} onChange={(event) => setTargetSkill(event.target.value)} placeholder={roadmap.skills[0]} /></label><div className="form-two-col onboarding-gpa-fields"><label className="field-label">GPA scale<select className="field-control" value={gpaScale} onChange={(event) => setGpaScale(Number(event.target.value))}><option value={4}>4.0 scale</option><option value={5}>5.0 scale</option><option value={10}>10.0 scale</option><option value={100}>Percentage</option></select></label><label className="field-label">Current GPA (achieved)<input className="field-control" type="number" min="0" max={gpaScale} step="0.01" value={currentGpa} onChange={(event) => setCurrentGpa(event.target.value)} placeholder="Optional" /></label></div><label className="field-label">Target GPA<input className="field-control" type="number" min="0" max={gpaScale} step="0.01" value={targetGpa} onChange={(event) => setTargetGpa(event.target.value)} placeholder={`Up to ${gpaScale}`} required /></label><div className="onboarding-actions"><Button variant="secondary" onClick={() => setStep(1)}>Back</Button><Button variant="primary" disabled={!canContinueGoals} onClick={() => setStep(3)}>Build my roadmap <ArrowRight size={14} /></Button></div></div>}
+      {step === 3 && <div className="onboarding-form onboarding-roadmap-form"><span className="eyebrow">STEP 3 · YOUR PERSONAL ROADMAP</span><h1>Here's your starting plan, {profileName.trim()}.</h1><p>A practical preview based on the goals you entered.</p><section className="personalized-roadmap"><div className="personalized-roadmap-heading"><span className="roadmap-icon"><WandSparkles size={17} /></span><span><strong>{careerGoal}</strong><small>{roadmap.track} · Personalized preview</small></span></div><p>{roadmap.firstMilestone}</p><div className="roadmap-preview-section"><strong>Skills to develop</strong><div className="roadmap-chip-list">{roadmap.skills.slice(0, 4).map((skill) => <span key={skill}>{skill}</span>)}</div></div><div className="roadmap-preview-section"><strong>Places to practice</strong><div className="roadmap-chip-list platform">{roadmap.platforms.map((platform) => <span key={platform}>{platform}</span>)}</div></div><div className="roadmap-gpa"><Target size={14} /><span>{getGpaGuidance(currentGpaValue, targetGpaValue, gpaScale)}</span></div></section><div className="onboarding-choice"><label className={`onboarding-file-choice ${fileName ? "chosen" : ""}`}><span><Upload size={17} /></span><strong>{fileName || "Add a degree-plan file (optional)"}<small>PDF, PNG or JPEG · Stored locally; no automatic parsing yet</small></strong><input type="file" accept=".pdf,.png,.jpg,.jpeg" onChange={(event) => setFileName(event.target.files?.[0]?.name ?? "")} /></label></div><div className="onboarding-warning"><Sparkles size={15} /><span><strong>Personalized guidance preview</strong><small>Your profile stays in this browser. Live AI coaching requires a connected provider; this preview does not contact an AI service.</small></span></div><div className="onboarding-summary"><span><GraduationCap size={16} /><strong>{name}</strong></span><small>{program} · {institution} · GPA target {formatGpa(Number(targetGpa), gpaScale)}</small></div><div className="onboarding-actions"><Button variant="secondary" onClick={() => setStep(2)}>Back</Button><Button variant="primary" onClick={() => onComplete({ name: name.trim(), program: program.trim(), institution: institution.trim(), totalCredits: Math.max(1, credits), profileName: profileName.trim(), currentGpa: currentGpaValue, targetGpa: targetGpaValue, gpaScale, careerGoal: careerGoal.trim(), targetSkill: targetSkill.trim() })}>Create my workspace <ArrowRight size={14} /></Button></div></div>}
+    </main>
+    <footer className="onboarding-footer"><span>Gradus is a planning aid. Verify official degree requirements with your institution.</span><button onClick={() => onNavigate("Help & plans")}>Need help?</button></footer>
+  </div>;
+}
+
+function percent(numerator: number, denominator: number) {
+  return denominator ? Math.round((numerator / denominator) * 100) : 0;
+}
+
+function averageProgress(subjects: Subject[]) {
+  return subjects.length ? Math.round(subjects.reduce((sum, subject) => sum + subject.progress, 0) / subjects.length) : 0;
+}
+
+function daysUntil(date: string) {
+  const today = new Date();
+  today.setHours(0, 0, 0, 0);
+  return Math.round((new Date(`${date}T00:00:00`).getTime() - today.getTime()) / 86400000);
+}
+
+function TaskRow({ task, subject, onToggle, compact = false }: {
+  task: Task;
+  subject?: Subject;
+  onToggle: (id: string) => void;
+  compact?: boolean;
+}) {
+  const due = daysUntil(task.dueDate);
+  const dueTone = due < 0 && !task.completed ? "danger" : due <= 1 ? "amber" : "neutral";
+  return (
+    <div className={`task-row ${task.completed ? "task-done" : ""} ${compact ? "task-row-compact" : ""}`}>
+      <button className={`task-check ${task.completed ? "checked" : ""}`} onClick={() => onToggle(task.id)} aria-label={task.completed ? "Mark incomplete" : "Mark complete"}>
+        {task.completed && <Check size={12} />}
+      </button>
+      <div className="task-main">
+        <strong>{task.title}</strong>
+        <span>{subject ? `${subject.code} · ${subject.title}` : task.type}</span>
+      </div>
+      <Badge tone={task.priority}>{task.priority}</Badge>
+      <span className={`task-due ${dueTone}`}>{task.completed ? "Done" : dueLabel(task.dueDate)}</span>
+    </div>
+  );
+}
+
+function SubjectLine({ subject, onClick }: { subject: Subject; onClick: (id: string) => void }) {
+  const tone = subject.status === "Completed" ? "green" : subject.status === "In progress" ? "purple" : "neutral";
+  return (
+    <button className="subject-line" onClick={() => onClick(subject.id)}>
+      <span className={`subject-icon ${tone}`}><BookOpen size={16} /></span>
+      <span className="subject-info"><strong>{subject.title}</strong><small>{subject.code} <i /> {subject.credits} credits</small></span>
+      <span className="subject-progress"><ProgressBar value={subject.progress} /><small>{subject.progress}%</small></span>
+      <Badge tone={tone}>{subject.status}</Badge>
+      <ArrowRight size={15} className="subject-arrow" />
+    </button>
+  );
+}
+
+export function Dashboard({
+  data, onNavigate, onToggleTask, onQuickAdd, onOpenSubject,
+}: CommonPageProps & {
+  onToggleTask: (id: string) => void;
+  onQuickAdd: () => void;
+  onOpenSubject: (id: string) => void;
+}) {
+  const workspace = currentWorkspace(data);
+  const subjects = workspaceSubjects(data);
+  const tasks = workspaceTasks(data);
+  const semesters = data.semesters.filter((item) => item.workspaceId === workspace.id);
+  const earnedCredits = subjects.filter((subject) => subject.status === "Completed").reduce((sum, subject) => sum + subject.credits, 0);
+  const progress = percent(earnedCredits, workspace.totalCredits);
+  const currentSemester = semesters.find((semester) => semester.id === workspace.currentSemesterId);
+  const currentSubjects = subjects.filter((subject) => subject.semesterId === workspace.currentSemesterId);
+  const currentSemesterProgress = averageProgress(currentSubjects);
+  const upcoming = tasks.filter((task) => !task.completed).sort((a, b) => a.dueDate.localeCompare(b.dueDate)).slice(0, 4);
+  const activeTaskCount = tasks.filter((task) => !task.completed).length;
+  const doneSubjects = subjects.filter((subject) => subject.status === "Completed").length;
+  const topics = data.topics.filter((topic) => subjects.some((subject) => subject.id === topic.subjectId));
+  const masteredTopics = topics.filter((topic) => topic.status === "Mastered" || topic.status === "Reviewed").length;
+  const careerRoadmap = getCareerRoadmap(data.careerGoal, data.targetSkill);
+  const gpaGuidance = getGpaGuidance(data.currentGpa, data.targetGpa, data.gpaScale);
+  const days = [
+    { day: "M", value: 30 }, { day: "T", value: 55 }, { day: "W", value: 42 }, { day: "T", value: 78 },
+    { day: "F", value: 60 }, { day: "S", value: 36 }, { day: "S", value: 52 },
+  ];
+
+  return (
+    <div className="page-content">
+      <PageHeader
+        eyebrow={new Intl.DateTimeFormat(undefined, { weekday: "long", month: "long", day: "numeric" }).format(new Date()).toUpperCase()}
+        title={`${greeting()}, ${data.profileName} 👋`}
+        description="A little progress each day adds up to big results."
+        actions={<Button variant="primary" icon={<Plus size={16} />} onClick={onQuickAdd}>New task</Button>}
+      />
+      <div className="dashboard-hero">
+        <div className="hero-text">
+          <div className="hero-kicker"><span className="status-dot" /> YOUR STUDY SPACE</div>
+          <h2>Make today<br /><em>count.</em></h2>
+          <p>One focused session at a time.<br />You're doing better than you think.</p>
+          <Button variant="primary" onClick={() => onNavigate("Learn")} icon={<Play size={14} fill="currentColor" />}>Start learning</Button>
+          <div className="hero-meta"><span><Flame size={14} />{workspace.id === "workspace-cs" ? "4 day streak · sample" : "Start your study streak"}</span><i /> <span>{activeTaskCount} tasks to go</span></div>
+        </div>
+        <div className="hero-art">
+          <img src="/assets/calm-productivity-hero.png" alt="Student studying at a laptop" />
+          <div className="hero-art-card"><span className="mini-spark"><Sparkles size={13} /></span><span><b>You're on track</b><small>Keep your momentum going</small></span><ArrowUpRight size={15} /></div>
+          <span className="hero-glow" />
+        </div>
+        <div className="hero-side-stat"><span className="eyebrow">THIS SEMESTER</span><strong>{currentSemester?.title ?? "Semester"}</strong><span>{currentSubjects.length} subjects in progress</span></div>
+      </div>
+      <div className="stats-grid">
+        <div className="stat-card">
+          <div className="stat-top"><span>Degree progress</span><span className="stat-icon violet"><GraduationCap size={17} /></span></div>
+          <div className="stat-value">{progress}<small>%</small></div>
+          <div className="stat-foot"><ProgressBar value={progress} /><span>{earnedCredits} / {workspace.totalCredits} credits</span></div>
+        </div>
+        <div className="stat-card">
+          <div className="stat-top"><span>Subjects completed</span><span className="stat-icon green"><CheckCircle2 size={16} /></span></div>
+          <div className="stat-value">{doneSubjects}<small>/{subjects.length}</small></div>
+          <div className="stat-foot"><span className="positive"><ArrowUpRight size={13} /> {subjects.length - doneSubjects} in progress</span><span>across your degree</span></div>
+        </div>
+        <div className="stat-card">
+          <div className="stat-top"><span>Tasks to focus on</span><span className="stat-icon amber"><ListChecks size={16} /></span></div>
+          <div className="stat-value">{activeTaskCount}<small> open</small></div>
+          <div className="stat-foot"><span className="accent-text">{upcoming.filter((task) => daysUntil(task.dueDate) <= 1).length} due soon</span><span>stay one step ahead</span></div>
+        </div>
+        <div className="stat-card">
+          <div className="stat-top"><span>Topics explored</span><span className="stat-icon cyan"><BookOpen size={16} /></span></div>
+          <div className="stat-value">{masteredTopics}<small>/{topics.length}</small></div>
+          <div className="stat-foot"><span className="positive"><Sparkles size={12} /> Nice momentum</span><span>review keeps it fresh</span></div>
+        </div>
+      </div>
+      <div className="dashboard-grid">
+        <Panel title="Upcoming deadlines" subtitle="Your next few priorities" action={<button className="text-button" onClick={() => onNavigate("Calendar")}>View calendar <ArrowRight size={14} /></button>} className="deadlines-panel">
+          {upcoming.length ? <div className="task-list">{upcoming.map((task) => (
+            <TaskRow key={task.id} task={task} subject={subjects.find((subject) => subject.id === task.subjectId)} onToggle={onToggleTask} compact />
+          ))}</div> : <EmptyState title="All caught up" detail="Add a task whenever something new comes up." action={<Button onClick={onQuickAdd}>Add a task</Button>} />}
+        </Panel>
+        <Panel title="Weekly rhythm" subtitle="Your study focus this week" action={<span className="chart-period">This week <ChevronDown size={13} /></span>} className="rhythm-panel">
+          {workspace.id === "workspace-cs" ? <>
+          <div className="rhythm-summary"><strong>6.5 <small>hrs</small></strong><span><span className="positive"><ArrowUpRight size={12} /> 12%</span> vs last week</span></div>
+          <div className="weekly-chart" aria-label="Study focus chart for the week">
+            {days.map((item, index) => <div className="weekly-bar-wrap" key={`${item.day}-${index}`}><div className={`weekly-bar ${index === 3 ? "today" : ""}`} style={{ height: `${item.value}%` }} /><span>{item.day}</span></div>)}
+          </div>
+          <div className="chart-footnote"><span><i className="legend-dot" /> Study sessions</span><span>Demo activity</span></div>
+          </> : <EmptyState icon={Clock3} title="Your study rhythm starts here" detail="Study activity will appear once you start recording sessions." />}
+        </Panel>
+        <Panel title="This semester" subtitle={currentSemester?.title ?? "Current term"} action={<button className="icon-button panel-more" aria-label="Open degree map" onClick={() => onNavigate("Degree Map")}><MoreHorizontal size={18} /></button>} className="semester-panel">
+          <div className="semester-summary">
+            <div className="semester-ring" style={{ "--progress": `${currentSemesterProgress}%` } as React.CSSProperties}><span>{currentSemesterProgress}<small>%</small></span></div>
+            <div><strong>{currentSubjects.length} subjects</strong><span>{currentSubjects.reduce((sum, subject) => sum + subject.credits, 0)} credits this semester</span><Badge tone="purple">In progress</Badge></div>
+          </div>
+          <div className="semester-mini-list">{currentSubjects.slice(0, 3).map((subject) => (
+            <button key={subject.id} onClick={() => onOpenSubject(subject.id)}><span className="mini-status" /><span>{subject.code}</span><strong>{subject.title}</strong><b>{subject.progress}%</b></button>
+          ))}</div>
+          <button className="panel-bottom-link" onClick={() => onNavigate("Workspace")}>Open semester <ArrowRight size={14} /></button>
+        </Panel>
+        <Panel title="Your career roadmap" subtitle="Personalized from your goals" className="career-roadmap-panel">
+          <div className="career-roadmap-heading"><span className="roadmap-icon"><WandSparkles size={16} /></span><strong>{data.careerGoal || "Career exploration"}</strong></div>
+          <p>{careerRoadmap.firstMilestone}</p>
+          <div className="roadmap-preview-section"><strong>Skills to develop</strong><div className="roadmap-chip-list">{careerRoadmap.skills.slice(0, 3).map((skill) => <span key={skill}>{skill}</span>)}</div></div>
+          <div className="roadmap-preview-section"><strong>Recommended practice</strong><RoadmapPlatforms platforms={careerRoadmap.platforms.slice(0, 3)} /></div>
+          <div className="roadmap-gpa"><Target size={14} /><span>{gpaGuidance}</span></div>
+          <Button variant="secondary" onClick={() => onNavigate("AI Mentor")} icon={<ArrowRight size={14} />}>Review with your mentor</Button>
+          <span className="suggestion-note"><Sparkles size={12} /> Profile-based preview · Live AI not connected</span>
+        </Panel>
+      </div>
+      <div className="demo-footnote"><span className="demo-indicator" /> Demo workspace · Sample activity is stored only in this browser</div>
+    </div>
+  );
+}
+
+export function DegreeMap({
+  data, onNavigate, onOpenSubject, onAddSubject, onImport,
+}: CommonPageProps & { onOpenSubject: (id: string) => void; onAddSubject: () => void; onImport: () => void }) {
+  const workspace = currentWorkspace(data);
+  const [mode, setMode] = useState<"Graph view" | "Semester view">("Graph view");
+  const [filter, setFilter] = useState("All semesters");
+  const [collapsedSemesters, setCollapsedSemesters] = useState<Set<string>>(() => new Set());
+  const semesters = data.semesters.filter((item) => item.workspaceId === workspace.id).sort((a, b) => a.sequence - b.sequence);
+  const subjects = workspaceSubjects(data);
+  const earned = subjects.filter((subject) => subject.status === "Completed").reduce((sum, subject) => sum + subject.credits, 0);
+  const filteredSemesters = filter === "All semesters" ? semesters : semesters.filter((semester) => semester.status === filter);
+  const toggleSemester = (semesterId: string) => {
+    setCollapsedSemesters((previous) => {
+      const next = new Set(previous);
+      if (next.has(semesterId)) next.delete(semesterId);
+      else next.add(semesterId);
+      return next;
+    });
+  };
+  return (
+    <div className="page-content">
+      <PageHeader eyebrow="YOUR ACADEMIC JOURNEY" title="Degree map" description="See the bigger picture, one semester at a time." actions={<><Button onClick={onImport} icon={<Upload size={14} />}>Import plan</Button><Button variant="primary" onClick={onAddSubject} icon={<Plus size={15} />}>Add subject</Button></>} />
+      <div className="map-overview">
+        <div><span className="eyebrow">PROGRAM</span><strong>{workspace.program}</strong><small>{workspace.institution}</small></div>
+        <div className="map-overview-stat"><strong>{earned}<small> / {workspace.totalCredits}</small></strong><span>credits completed</span></div>
+        <div className="map-overview-stat"><strong>{semesters.length}</strong><span>planned semesters</span></div>
+        <div className="map-overview-stat"><strong>{percent(earned, workspace.totalCredits)}%</strong><span>degree progress</span></div>
+        <div className="map-overview-progress"><ProgressBar value={percent(earned, workspace.totalCredits)} /><span>Every step moves you forward</span></div>
+      </div>
+      <div className="map-toolbar">
+        <div className="segmented-control">
+          {(["Graph view", "Semester view"] as const).map((item) => <button key={item} className={mode === item ? "selected" : ""} onClick={() => setMode(item)}>{item === "Graph view" ? <Layers3 size={14} /> : <ListChecks size={14} />}{item}</button>)}
+        </div>
+        <label className="select-control"><Filter size={14} /><select value={filter} onChange={(event) => setFilter(event.target.value)}><option>All semesters</option><option>Completed</option><option>Current</option><option>Planned</option></select><ChevronDown size={13} /></label>
+      </div>
+      <Panel className={`degree-map-panel ${mode === "Semester view" ? "semester-view" : ""}`}>
+        {mode === "Graph view" ? <div className="degree-tree-scroll">
+          <div className="degree-tree" role="region" aria-label="Degree pathway tree">
+            <div className="degree-tree-root">
+              <span className="degree-tree-root-icon"><GraduationCap size={18} /></span>
+              <span className="degree-tree-root-copy">
+                <small>DEGREE PROGRAM</small>
+                <strong>{workspace.program}</strong>
+                <span>{earned} of {workspace.totalCredits} credits · {percent(earned, workspace.totalCredits)}% complete</span>
+              </span>
+              <ProgressBar value={percent(earned, workspace.totalCredits)} />
+            </div>
+            <div className="degree-tree-branches">
+              {filteredSemesters.map((semester) => {
+                const items = subjects.filter((subject) => subject.semesterId === semester.id);
+                const progress = averageProgress(items);
+                const isCollapsed = collapsedSemesters.has(semester.id);
+                return (
+                  <section className={`degree-tree-semester semester-${semester.status.toLowerCase()}`} key={semester.id}>
+                    <button
+                      className="degree-tree-semester-node"
+                      aria-expanded={!isCollapsed}
+                      aria-controls={`degree-tree-subjects-${semester.id}`}
+                      onClick={() => toggleSemester(semester.id)}
+                    >
+                      <span className="semester-index">{String(semester.sequence).padStart(2, "0")}</span>
+                      <span className="degree-tree-semester-copy">
+                        <small>SEMESTER {String(semester.sequence).padStart(2, "0")}</small>
+                        <strong>{semester.title}</strong>
+                        <span>{items.length} subjects · {items.reduce((sum, item) => sum + item.credits, 0)} credits</span>
+                      </span>
+                      <Badge tone={semester.status === "Current" ? "purple" : semester.status === "Completed" ? "green" : "neutral"}>{semester.status}</Badge>
+                      <ChevronDown className={isCollapsed ? "degree-tree-chevron collapsed" : "degree-tree-chevron"} size={15} />
+                      <ProgressBar value={progress} tone={semester.status === "Completed" ? "green" : "purple"} />
+                    </button>
+                    <div className={`degree-tree-subjects ${isCollapsed ? "collapsed" : ""}`} id={`degree-tree-subjects-${semester.id}`}>
+                      {items.length ? items.map((subject) => {
+                        const prerequisites = subject.prerequisites?.map((id) => data.subjects.find((item) => item.id === id)?.code ?? "Course");
+                        return <button
+                          className={`degree-tree-subject-node ${subject.status === "Completed" ? "subject-completed" : ""}`}
+                          key={subject.id}
+                          onClick={() => onOpenSubject(subject.id)}
+                        >
+                          <span className="degree-tree-subject-top"><strong>{subject.code}</strong><span>{subject.credits} credits</span></span>
+                          <span className="degree-tree-subject-title">{subject.title}</span>
+                          <span className="degree-tree-subject-status">
+                            {prerequisites?.length ? <><Link2 size={11} /> Requires {prerequisites.join(", ")}</> : subject.status}
+                          </span>
+                          {subject.progress > 0 && <ProgressBar value={subject.progress} tone={subject.status === "Completed" ? "green" : "purple"} />}
+                        </button>;
+                      }) : <div className="degree-tree-empty">
+                        <span>No subjects planned yet.</span>
+                        <button className="add-semester-subject" onClick={onAddSubject}><Plus size={13} /> Add a subject</button>
+                      </div>}
+                    </div>
+                  </section>
+                );
+              })}
+            </div>
+          </div>
+        </div> : <div className="map-scroll">
+          <div className="semester-track">
+            {filteredSemesters.map((semester, index) => {
+              const items = subjects.filter((subject) => subject.semesterId === semester.id);
+              const progress = averageProgress(items);
+              return (
+                <article className={`semester-column semester-${semester.status.toLowerCase()}`} key={semester.id}>
+                  <div className="semester-column-head">
+                    <span className="semester-index">{String(semester.sequence).padStart(2, "0")}</span>
+                    <div><strong>{semester.title}</strong><span>{items.length} subjects · {items.reduce((sum, item) => sum + item.credits, 0)} credits</span></div>
+                    <Badge tone={semester.status === "Current" ? "purple" : semester.status === "Completed" ? "green" : "neutral"}>{semester.status}</Badge>
+                  </div>
+                  <div className="semester-column-progress"><ProgressBar value={progress} /><span>{progress}% avg. progress</span></div>
+                  <div className="semester-subjects">
+                    {items.length ? items.map((subject) => <button className={`map-subject-card ${subject.status === "Completed" ? "subject-completed" : ""}`} key={subject.id} onClick={() => onOpenSubject(subject.id)}>
+                      <span className="map-card-top"><span>{subject.code}</span><span>{subject.credits} cr</span></span>
+                      <strong>{subject.title}</strong>
+                      {subject.prerequisites?.length ? <small><Link2 size={11} /> Prerequisite linked</small> : <small>{subject.status === "Completed" ? <><CheckCircle2 size={11} /> Complete</> : subject.status}</small>}
+                      {subject.progress > 0 && <ProgressBar value={subject.progress} tone={subject.status === "Completed" ? "green" : "purple"} />}
+                    </button>) : <div className="semester-empty">No subjects planned yet.</div>}
+                    {!items.length && <button className="add-semester-subject" onClick={onAddSubject}><Plus size={13} /> Add a subject</button>}
+                  </div>
+                  {index !== filteredSemesters.length - 1 && <div className="semester-connector" aria-hidden="true"><span /></div>}
+                </article>
+              );
+            })}
+          </div>
+        </div>}
+        <div className="map-legend"><span><i className="legend-complete" /> Completed</span><span><i className="legend-current" /> In progress</span><span><i className="legend-planned" /> Planned</span><span className="map-legend-note"><Link2 size={12} /> Prerequisite relation</span></div>
+      </Panel>
+      <div className="map-note"><LockKeyhole size={15} /><span>Prerequisite and degree requirements are planning aids. Always verify official requirements with your institution.</span><button onClick={() => onNavigate("Help & plans")}>Learn more <ArrowRight size={13} /></button></div>
+    </div>
+  );
+}
+
+export function WorkspacePage({
+  data, onNavigate, onOpenSubject, onAddSubject, onAddWorkspace, onToggleTask,
+}: CommonPageProps & {
+  onOpenSubject: (id: string) => void;
+  onAddSubject: () => void;
+  onAddWorkspace: () => void;
+  onToggleTask: (id: string) => void;
+}) {
+  const workspace = currentWorkspace(data);
+  const semesters = data.semesters.filter((item) => item.workspaceId === workspace.id).sort((a, b) => a.sequence - b.sequence);
+  const subjects = workspaceSubjects(data);
+  const [selectedSemester, setSelectedSemester] = useState(workspace.currentSemesterId);
+  useEffect(() => setSelectedSemester(workspace.currentSemesterId), [workspace.currentSemesterId]);
+  const semester = semesters.find((item) => item.id === selectedSemester) ?? semesters[0];
+  const visibleSubjects = subjects.filter((subject) => subject.semesterId === semester?.id);
+  const semesterProgress = averageProgress(visibleSubjects);
+  const tasks = workspaceTasks(data).filter((task) => visibleSubjects.some((subject) => subject.id === task.subjectId));
+  return (
+    <div className="page-content">
+      <PageHeader eyebrow="ACADEMIC HOME" title="Workspace" description="Keep your degree plan and subjects in one place." actions={<><Button onClick={onAddWorkspace} icon={<Plus size={15} />}>New workspace</Button><Button variant="primary" onClick={onAddSubject} icon={<Plus size={15} />}>Add subject</Button></>} />
+      <div className="workspace-title-card">
+        <div className="workspace-title-icon"><GraduationCap size={23} /></div>
+        <div className="workspace-title-info"><span className="eyebrow">ACTIVE WORKSPACE</span><h2>{workspace.name}</h2><p>{workspace.program} <i /> {workspace.institution}</p></div>
+        <div className="workspace-title-right"><Badge tone="purple">Demo workspace</Badge><button className="icon-button" aria-label="Workspace settings" onClick={() => onNavigate("Settings")}><MoreHorizontal size={19} /></button></div>
+      </div>
+      <div className="workspace-tabs">
+        {semesters.map((item) => <button key={item.id} className={item.id === semester?.id ? "active" : ""} onClick={() => setSelectedSemester(item.id)}>{item.title}<span>{subjects.filter((subject) => subject.semesterId === item.id).length}</span></button>)}
+        <button className="semester-add" onClick={onAddSubject}><Plus size={14} /> Add course</button>
+      </div>
+      <div className="workspace-content-grid">
+        <div className="workspace-main">
+          <Panel className="semester-detail-panel">
+            <div className="semester-detail-head">
+              <div><div className="eyebrow">{semester?.status === "Current" ? "CURRENT SEMESTER" : "SEMESTER PLAN"}</div><h2>{semester?.title ?? "Semester"}</h2><span>{visibleSubjects.length} courses <i /> {visibleSubjects.reduce((sum, subject) => sum + subject.credits, 0)} credits</span></div>
+              <Badge tone={semester?.status === "Current" ? "purple" : semester?.status === "Completed" ? "green" : "neutral"}>{semester?.status}</Badge>
+            </div>
+            <div className="semester-detail-progress"><ProgressBar value={semesterProgress} /><span>{semesterProgress}% avg. progress</span></div>
+            {visibleSubjects.length ? <div className="subject-lines">{visibleSubjects.map((subject) => <SubjectLine key={subject.id} subject={subject} onClick={onOpenSubject} />)}</div> : <EmptyState icon={BookOpen} title="Nothing planned here yet" detail="Add a subject to start shaping this semester." action={<Button variant="primary" onClick={onAddSubject} icon={<Plus size={14} />}>Add subject</Button>} />}
+          </Panel>
+          <Panel title="Tasks in this semester" subtitle="Coursework and study tasks">
+            {tasks.length ? <div className="task-list">{tasks.slice(0, 4).map((task) => <TaskRow key={task.id} task={task} subject={subjects.find((subject) => subject.id === task.subjectId)} onToggle={onToggleTask} compact />)}</div> : <EmptyState icon={ListChecks} title="No linked tasks yet" detail="New tasks will appear here when linked to a course." />}
+          </Panel>
+        </div>
+        <div className="workspace-side">
+          <Panel title="Your degree" subtitle="A quick snapshot">
+            <div className="degree-snapshot"><div className="semester-ring" style={{ "--progress": `${percent(subjects.filter((subject) => subject.status === "Completed").reduce((sum, item) => sum + item.credits, 0), workspace.totalCredits)}%` } as React.CSSProperties}><span>{percent(subjects.filter((subject) => subject.status === "Completed").reduce((sum, item) => sum + item.credits, 0), workspace.totalCredits)}<small>%</small></span></div><div><strong>{subjects.filter((subject) => subject.status === "Completed").reduce((sum, item) => sum + item.credits, 0)} credits</strong><span>of {workspace.totalCredits} total</span></div></div>
+            <button className="panel-bottom-link" onClick={() => onNavigate("Degree Map")}>View degree map <ArrowRight size={14} /></button>
+          </Panel>
+          <Panel title="Your workspaces" subtitle="Your personal study tracks">
+            <div className="workspace-list">{data.workspaces.map((item) => <button key={item.id} className={item.id === data.activeWorkspaceId ? "selected" : ""} onClick={() => window.dispatchEvent(new CustomEvent("gradus:workspace", { detail: item.id }))}><span className="workspace-list-icon"><GraduationCap size={16} /></span><span><strong>{item.name}</strong><small>{item.program}</small></span>{item.id === data.activeWorkspaceId && <Check size={14} />}</button>)}</div>
+            <button className="panel-bottom-link" onClick={onAddWorkspace}><Plus size={14} /> Create a workspace</button>
+          </Panel>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+export function SubjectDetail({
+  data, subjectId, onBack, onNavigate, onToggleTask, onMarkTopic,
+}: CommonPageProps & {
+  subjectId: string;
+  onBack: () => void;
+  onToggleTask: (id: string) => void;
+  onMarkTopic: (id: string) => void;
+}) {
+  const subject = data.subjects.find((item) => item.id === subjectId);
+  const workspace = currentWorkspace(data);
+  if (!subject) return <div className="page-content"><EmptyState title="Subject not found" detail="This course may have been removed." action={<Button onClick={onBack}>Back to workspace</Button>} /></div>;
+  const semester = data.semesters.find((item) => item.id === subject.semesterId);
+  const topics = data.topics.filter((topic) => topic.subjectId === subject.id);
+  const tasks = data.tasks.filter((task) => task.subjectId === subject.id);
+  const [tab, setTab] = useState("Overview");
+  return (
+    <div className="page-content">
+      <button className="back-link" onClick={onBack}><ChevronLeft size={15} /> Back to workspace</button>
+      <PageHeader eyebrow={`${workspace.name.toUpperCase()}  /  ${semester?.title.toUpperCase() ?? "COURSE"}`} title={subject.title} description={`${subject.code} · ${subject.credits} credits`} actions={<Button variant="primary" onClick={() => onNavigate("Learn")} icon={<BookOpen size={15} />}>Study this subject</Button>} />
+      <div className="subject-hero-stats">
+        <div><span>STATUS</span><Badge tone={subject.status === "Completed" ? "green" : subject.status === "In progress" ? "purple" : "neutral"}>{subject.status}</Badge></div>
+        <div><span>PROGRESS</span><strong>{subject.progress}%</strong></div>
+        <div><span>GRADE</span><strong>{subject.grade ?? "Not entered"}</strong></div>
+        <div><span>SEMESTER</span><strong>{semester?.title ?? "Unassigned"}</strong></div>
+        {subject.prerequisites?.length && <div><span>PREREQUISITES</span><strong>{subject.prerequisites.map((id) => data.subjects.find((item) => item.id === id)?.code ?? "Course").join(", ")}</strong></div>}
+      </div>
+      <div className="subject-tabs">{["Overview", "Topics", "Tasks", "Notes & resources"].map((item) => <button key={item} className={tab === item ? "active" : ""} onClick={() => setTab(item)}>{item}</button>)}</div>
+      {tab === "Overview" && <div className="subject-detail-grid">
+        <Panel title="Learning progress" subtitle="Your progress is based on your topic status"><div className="subject-progress-large"><div className="subject-progress-number">{subject.progress}<small>%</small></div><div><ProgressBar value={subject.progress} /><span>Keep going at your own pace.</span></div></div><div className="subject-topic-summary"><span><CheckCircle2 size={14} /> {topics.filter((topic) => topic.status === "Mastered" || topic.status === "Reviewed").length} topics reviewed</span><span><Clock3 size={14} /> {topics.reduce((sum, topic) => sum + topic.minutes, 0)} min planned</span></div></Panel>
+        <Panel title="Topics to explore" subtitle={`${topics.length} topics in this subject`} action={<button className="text-button" onClick={() => setTab("Topics")}>View all <ArrowRight size={14} /></button>}>{topics.slice(0, 4).map((topic) => <TopicRow key={topic.id} topic={topic} onToggle={onMarkTopic} />)}</Panel>
+        <Panel title="Upcoming work" subtitle="Tasks for this subject" className="subject-tasks-panel">{tasks.length ? <div className="task-list">{tasks.map((task) => <TaskRow key={task.id} task={task} onToggle={onToggleTask} compact />)}</div> : <EmptyState icon={ListChecks} title="No tasks yet" detail="You're free to add coursework when you need it." />}</Panel>
+        <Panel title="Study tools" subtitle="Keep your learning moving"><div className="subject-tool-actions"><button onClick={() => onNavigate("Learn")}><span className="tool-action-icon violet"><NotebookPen size={17} /></span><span><strong>Open study plan</strong><small>Topics, notes and sessions</small></span><ArrowRight size={14} /></button><button onClick={() => onNavigate("Practice")}><span className="tool-action-icon cyan"><Target size={17} /></span><span><strong>Practice questions</strong><small>Test your understanding</small></span><ArrowRight size={14} /></button></div></Panel>
+      </div>}
+      {tab === "Topics" && <Panel title="Topics & units" subtitle="Mark progress as you learn">{topics.length ? topics.map((topic) => <TopicRow key={topic.id} topic={topic} onToggle={onMarkTopic} expanded />) : <EmptyState icon={BookOpen} title="No topics added" detail="Topics can be added when you connect a backend." />}</Panel>}
+      {tab === "Tasks" && <Panel title="Course tasks" subtitle="Assignments, exams and study work">{tasks.length ? tasks.map((task) => <TaskRow key={task.id} task={task} onToggle={onToggleTask} />) : <EmptyState icon={ListChecks} title="No tasks for this subject" detail="Create a task from Quick add and link it to this course." />}</Panel>}
+      {tab === "Notes & resources" && <div className="subject-detail-grid"><Panel title="Subject notes" subtitle="Your private learning notes"><EmptyState icon={NotebookPen} title="Your notes start here" detail="Note editing will be connected to your account when the backend is added." /></Panel><Panel title="Resources" subtitle="References for this course"><EmptyState icon={Link2} title="No resources yet" detail="Save useful links and files here in a future connected version." /></Panel></div>}
+    </div>
+  );
+}
+
+function TopicRow({ topic, onToggle, expanded = false }: { topic: Topic; onToggle: (id: string) => void; expanded?: boolean }) {
+  const icon = topic.status === "Mastered" || topic.status === "Reviewed" ? <Check size={12} /> : topic.status === "Studying" ? <span className="topic-dot" /> : <Circle size={12} />;
+  const next = topic.status === "Not started" ? "Studying" : topic.status === "Studying" ? "Reviewed" : topic.status === "Reviewed" ? "Mastered" : "Not started";
+  return <div className={`topic-row ${expanded ? "topic-row-expanded" : ""}`}>
+    <button className={`topic-status status-${topic.status.toLowerCase().replace(" ", "-")}`} onClick={() => onToggle(topic.id)} aria-label={`Set ${topic.title} to ${next}`}>{icon}</button>
+    <div className="topic-row-copy"><strong>{topic.title}</strong><small>{topic.minutes} min estimated study time {expanded && `· currently ${topic.status}`}</small></div>
+    <Badge tone={topic.status === "Mastered" ? "green" : topic.status === "Reviewed" ? "cyan" : topic.status === "Studying" ? "purple" : "neutral"}>{topic.status}</Badge>
+    <button className="icon-button topic-action" aria-label={`Study ${topic.title}`}><ArrowRight size={14} /></button>
+  </div>;
+}
+
+export function LearnPage({
+  data, onNavigate, onMarkTopic,
+}: CommonPageProps & { onMarkTopic: (id: string) => void }) {
+  const subjects = workspaceSubjects(data);
+  const [subjectFilter, setSubjectFilter] = useState("All subjects");
+  const [isStudying, setIsStudying] = useState(false);
+  const [seconds, setSeconds] = useState(0);
+  useEffect(() => {
+    if (!isStudying) return;
+    const timer = window.setInterval(() => setSeconds((value) => value + 1), 1000);
+    return () => window.clearInterval(timer);
+  }, [isStudying]);
+  const topics = data.topics.filter((topic) => subjects.some((subject) => subject.id === topic.subjectId) && (subjectFilter === "All subjects" || data.subjects.find((subject) => subject.id === topic.subjectId)?.id === subjectFilter));
+  const activeTopic = topics.find((topic) => topic.status === "Studying") ?? topics.find((topic) => topic.status === "Not started") ?? topics[0];
+  const time = `${String(Math.floor(seconds / 60)).padStart(2, "0")}:${String(seconds % 60).padStart(2, "0")}`;
+  const finished = topics.filter((topic) => topic.status === "Mastered" || topic.status === "Reviewed").length;
+  return (
+    <div className="page-content">
+      <PageHeader eyebrow="YOUR LEARNING SPACE" title="Learn" description="Build understanding, one focused session at a time." actions={<label className="select-control learn-filter"><Filter size={14} /><select value={subjectFilter} onChange={(event) => setSubjectFilter(event.target.value)}><option>All subjects</option>{subjects.map((subject) => <option value={subject.id} key={subject.id}>{subject.code} · {subject.title}</option>)}</select><ChevronDown size={13} /></label>} />
+      <div className="learn-grid">
+        <Panel className="focus-panel">
+          <div className="focus-top"><div><span className="eyebrow">PICK UP WHERE YOU LEFT OFF</span><h2>{activeTopic?.title ?? "Choose a topic"}</h2><p>{data.subjects.find((subject) => subject.id === activeTopic?.subjectId)?.title ?? "Add subjects to begin your study plan."}</p></div><span className="focus-art"><BookOpen size={28} /></span></div>
+          {activeTopic && <div className="focus-meta"><span><Clock3 size={14} /> {activeTopic.minutes} min suggested</span><Badge tone="purple">{activeTopic.status}</Badge></div>}
+          <div className="focus-timer"><span><Timer size={15} /> Focus timer</span><strong>{time}</strong><button className={`timer-button ${isStudying ? "timer-active" : ""}`} onClick={() => setIsStudying(!isStudying)}>{isStudying ? "Pause session" : "Start a session"} {isStudying ? <span>Ⅱ</span> : <Play size={13} fill="currentColor" />}</button></div>
+          <span className="demo-hint">Study timer runs in this tab only; sessions are not synced.</span>
+        </Panel>
+        <Panel title="Your learning path" subtitle={`${finished} of ${topics.length} topics reviewed`} action={<span className="path-count">{percent(finished, topics.length)}%</span>}>
+          <div className="learning-path-progress"><ProgressBar value={percent(finished, topics.length)} /><span>Your progress, your pace</span></div>
+          {topics.slice(0, 5).map((topic) => <TopicRow key={topic.id} topic={topic} onToggle={onMarkTopic} />)}
+        </Panel>
+        <Panel title="Suggested for you" subtitle="A gentle next step" className="learn-suggestion">
+          <div className="learn-suggestion-art"><div><Sparkles size={19} /></div><span /></div>
+          <strong>{activeTopic?.status === "Studying" ? "Continue your current topic" : "Start with a short review"}</strong>
+          <p>Focus on one concept and take a quick practice set after.</p>
+          <Button onClick={() => onNavigate("Practice")} icon={<ArrowRight size={14} />}>Try a practice set</Button>
+        </Panel>
+        <Panel title="Recent study activity" subtitle="Your latest sessions" className="study-activity">
+          {[{ title: "Graph algorithms", subject: "Algorithms & Complexity", time: "Yesterday · 32 min", color: "violet" }, { title: "Usability heuristics", subject: "Human-Computer Interaction", time: "Nov 27 · 25 min", color: "cyan" }, { title: "Relational model", subject: "Database Systems", time: "Nov 26 · 40 min", color: "green" }].map((session) => <div className="activity-row" key={session.title}><div className={`activity-icon ${session.color}`}><BookOpen size={15} /></div><span><strong>{session.title}</strong><small>{session.subject}</small></span><time>{session.time}</time></div>)}
+          <span className="demo-hint">Sample activity · Connect a backend to save real sessions.</span>
+        </Panel>
+      </div>
+    </div>
+  );
+}
+
+export function CalendarPage({
+  data, onToggleTask, onQuickAdd,
+}: CommonPageProps & { onToggleTask: (id: string) => void; onQuickAdd: () => void }) {
+  const [monthOffset, setMonthOffset] = useState(0);
+  const monthDate = new Date();
+  monthDate.setDate(1);
+  monthDate.setMonth(monthDate.getMonth() + monthOffset);
+  const year = monthDate.getFullYear();
+  const month = monthDate.getMonth();
+  const firstDay = new Date(year, month, 1).getDay();
+  const daysInMonth = new Date(year, month + 1, 0).getDate();
+  const start = (firstDay + 6) % 7;
+  const tasks = workspaceTasks(data);
+  const taskMap = new Map<string, Task[]>();
+  tasks.forEach((task) => {
+    const due = new Date(`${task.dueDate}T12:00:00`);
+    if (due.getFullYear() === year && due.getMonth() === month) {
+      const key = String(due.getDate());
+      taskMap.set(key, [...(taskMap.get(key) ?? []), task]);
+    }
+  });
+  const cells = [...Array(start).fill(null), ...Array.from({ length: daysInMonth }, (_, index) => index + 1)];
+  while (cells.length % 7) cells.push(null);
+  const today = new Date();
+  const monthName = new Intl.DateTimeFormat(undefined, { month: "long", year: "numeric" }).format(monthDate);
+  const upcoming = tasks.filter((task) => !task.completed).sort((a, b) => a.dueDate.localeCompare(b.dueDate)).slice(0, 5);
+  return (
+    <div className="page-content">
+      <PageHeader eyebrow="STAY A LITTLE AHEAD" title="Calendar" description="Deadlines and study plans, all in one view." actions={<Button variant="primary" onClick={onQuickAdd} icon={<Plus size={15} />}>Add task</Button>} />
+      <div className="calendar-layout">
+        <Panel className="calendar-panel">
+          <div className="calendar-head"><div><h2>{monthName}</h2><span>Academic deadlines and events</span></div><div className="calendar-nav"><button className="icon-button" onClick={() => setMonthOffset((value) => value - 1)} aria-label="Previous month"><ChevronLeft size={17} /></button><button className="icon-button" onClick={() => setMonthOffset(0)}>Today</button><button className="icon-button" onClick={() => setMonthOffset((value) => value + 1)} aria-label="Next month"><ChevronRight size={17} /></button></div></div>
+          <div className="calendar-grid calendar-weekdays">{["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"].map((day) => <span key={day}>{day}</span>)}</div>
+          <div className="calendar-grid calendar-days">{cells.map((day, index) => {
+            const dayTasks = day ? taskMap.get(String(day)) ?? [] : [];
+            return <div className={`calendar-cell ${day ? "" : "calendar-cell-empty"} ${day === today.getDate() && monthOffset === 0 ? "calendar-today" : ""}`} key={`${day ?? "empty"}-${index}`}>
+              {day && <><span className="calendar-date">{day}</span>{dayTasks.slice(0, 2).map((task) => <button title={task.title} className={`calendar-event event-${task.priority.toLowerCase()} ${task.completed ? "event-done" : ""}`} key={task.id} onClick={() => onToggleTask(task.id)}><span />{task.title}</button>)}{dayTasks.length > 2 && <small className="calendar-more">+{dayTasks.length - 2} more</small>}</>}
+            </div>;
+          })}</div>
+          <div className="calendar-legend"><span><i className="event-dot high" /> High priority</span><span><i className="event-dot medium" /> Medium</span><span><i className="event-dot low" /> Low</span><span><i className="event-dot completed" /> Completed</span></div>
+        </Panel>
+        <div className="calendar-side">
+          <Panel title="Coming up" subtitle="Your next deadlines">{upcoming.length ? upcoming.map((task) => <div className="calendar-upcoming" key={task.id}><span className={`upcoming-date ${task.priority.toLowerCase()}`}><strong>{new Date(`${task.dueDate}T12:00:00`).getDate()}</strong><small>{new Intl.DateTimeFormat(undefined, { month: "short" }).format(new Date(`${task.dueDate}T12:00:00`))}</small></span><span><strong>{task.title}</strong><small>{dueLabel(task.dueDate)} · {task.type}</small></span></div>) : <EmptyState title="No deadlines ahead" detail="Enjoy the breathing room." />}</Panel>
+          <Panel title="Calendar sync" subtitle="External calendars"><div className="calendar-sync"><div className="calendar-sync-icon"><CalendarDays size={18} /></div><strong>Your schedule, together</strong><p>Connect an external calendar once the integrations backend is ready.</p><Button disabled title="Calendar sync is not connected in this demo">Connect calendar</Button><span className="demo-hint">Not connected · Demo mode</span></div></Panel>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+export function PracticePage({ data }: CommonPageProps) {
+  type Question = { question: string; choices: string[]; answer: number; explanation: string; topic: string };
+  const questions: Question[] = [
+    { question: "What is the average-case time complexity of merge sort?", choices: ["O(n)", "O(n log n)", "O(log n)", "O(n²)"], answer: 1, explanation: "Merge sort divides the input into halves and merges each level in linear time, resulting in O(n log n).", topic: "Divide & conquer" },
+    { question: "Which data structure is typically used to implement a breadth-first search?", choices: ["Stack", "Queue", "Heap", "Hash map"], answer: 1, explanation: "A queue processes neighboring nodes in the order they were discovered, which gives breadth-first search its level-by-level behavior.", topic: "Graph algorithms" },
+    { question: "In a relational database, what does a foreign key represent?", choices: ["A unique identifier for every table", "A link to a key in another table", "An encrypted column", "A database index"], answer: 1, explanation: "A foreign key references a key in another table and helps preserve referential integrity.", topic: "Relational model" },
+    { question: "Which usability heuristic recommends keeping users informed about system status?", choices: ["Consistency and standards", "Visibility of system status", "Error prevention", "Aesthetic design"], answer: 1, explanation: "Visibility of system status asks interfaces to provide timely, appropriate feedback about what is happening.", topic: "Usability heuristics" },
+  ];
+  const subjects = workspaceSubjects(data);
+  const [stage, setStage] = useState<"setup" | "active" | "results">("setup");
+  const [selectedSubject, setSelectedSubject] = useState(subjects[0]?.id ?? "");
+  const [questionIndex, setQuestionIndex] = useState(0);
+  const [answers, setAnswers] = useState<(number | null)[]>(Array(questions.length).fill(null));
+  const [showExplanation, setShowExplanation] = useState(false);
+  const selectedQuestion = questions[questionIndex];
+  const correctCount = answers.reduce<number>((count, answer, index) => count + (answer === questions[index].answer ? 1 : 0), 0);
+  const currentSubject = data.subjects.find((subject) => subject.id === selectedSubject);
+  const setAnswer = (choice: number) => {
+    setAnswers((previous) => previous.map((answer, index) => index === questionIndex ? choice : answer));
+    setShowExplanation(true);
+  };
+  if (stage === "active") return (
+    <div className="page-content">
+      <button className="back-link" onClick={() => setStage("setup")}><ChevronLeft size={15} /> Exit practice</button>
+      <div className="practice-session-header"><div><span className="eyebrow">DEMO QUESTION SET · {currentSubject?.code}</span><h1>{currentSubject?.title ?? "Study practice"}</h1></div><Badge tone="purple">Question {questionIndex + 1} of {questions.length}</Badge></div>
+      <div className="practice-progress"><ProgressBar value={percent(questionIndex + 1, questions.length)} /><span>{percent(questionIndex + 1, questions.length)}% complete</span></div>
+      <Panel className="question-panel">
+        <div className="question-meta"><span>QUESTION {String(questionIndex + 1).padStart(2, "0")}</span><Badge tone="cyan">Single answer</Badge></div>
+        <h2>{selectedQuestion.question}</h2>
+        <div className="answer-options">{selectedQuestion.choices.map((choice, index) => {
+          const chosen = answers[questionIndex] === index;
+          const right = showExplanation && index === selectedQuestion.answer;
+          return <button key={choice} className={`answer-option ${chosen ? "answer-selected" : ""} ${right ? "answer-correct" : showExplanation && chosen ? "answer-wrong" : ""}`} onClick={() => !showExplanation && setAnswer(index)} disabled={showExplanation}><span className="answer-letter">{String.fromCharCode(65 + index)}</span>{choice}{right && <CheckCircle2 size={16} />}
+          </button>;
+        })}</div>
+        {showExplanation && <div className="answer-explanation"><Sparkles size={15} /><span><strong>{answers[questionIndex] === selectedQuestion.answer ? "That's right!" : "Not quite — here's why."}</strong><small>{selectedQuestion.explanation}</small></span></div>}
+        <div className="question-footer"><span>{selectedQuestion.topic} · Sample question</span><div><Button disabled={questionIndex === 0} onClick={() => { setQuestionIndex((index) => index - 1); setShowExplanation(answers[questionIndex - 1] !== null); }}>Previous</Button>{questionIndex < questions.length - 1 ? <Button variant="primary" onClick={() => { setQuestionIndex((index) => index + 1); setShowExplanation(answers[questionIndex + 1] !== null); }}>Next question <ArrowRight size={14} /></Button> : <Button variant="primary" onClick={() => setStage("results")}>Finish practice <Check size={14} /></Button>}</div></div>
+      </Panel>
+      <div className="demo-footnote"><span className="demo-indicator" /> Sample question set · Results are not synced or saved</div>
+    </div>
+  );
+  if (stage === "results") return (
+    <div className="page-content">
+      <PageHeader eyebrow="PRACTICE COMPLETE" title="Nice work showing up." description="Every attempt is a chance to learn something new." />
+      <div className="practice-results-layout"><Panel className="results-card"><span className="results-icon"><Target size={24} /></span><span className="eyebrow">YOUR RESULT</span><strong className="results-score">{correctCount}<small> / {questions.length}</small></strong><span className="results-label">{percent(correctCount, questions.length)}% correct · Sample practice</span><ProgressBar value={percent(correctCount, questions.length)} /><Button variant="primary" onClick={() => { setStage("setup"); setQuestionIndex(0); setAnswers(Array(questions.length).fill(null)); setShowExplanation(false); }}>Try another set <ArrowRight size={14} /></Button></Panel><Panel title="Review your answers" subtitle="A quick look at what you learned">{questions.map((question, index) => <div className="result-answer" key={question.question}><span className={answers[index] === question.answer ? "result-check right" : "result-check wrong"}>{answers[index] === question.answer ? <Check size={13} /> : <X size={13} />}</span><span><strong>{question.topic}</strong><small>{question.question}</small></span><Badge tone={answers[index] === question.answer ? "green" : "amber"}>{answers[index] === question.answer ? "Correct" : answers[index] === null ? "Skipped" : "Review"}</Badge></div>)}</Panel></div>
+    </div>
+  );
+  return (
+    <div className="page-content">
+      <PageHeader eyebrow="ACTIVE RECALL" title="Practice" description="A low-pressure way to check what’s sticking." />
+      <div className="practice-layout">
+        <Panel className="practice-start-panel"><span className="practice-orb"><Target size={25} /></span><span className="eyebrow">QUICK PRACTICE</span><h2>Make learning<br />stick.</h2><p>Try a short, sample question set. You’ll get an explanation after each answer.</p>
+          <label className="field-label">Choose a subject<select className="field-control" value={selectedSubject} onChange={(event) => setSelectedSubject(event.target.value)}>{subjects.map((subject) => <option value={subject.id} key={subject.id}>{subject.code} · {subject.title}</option>)}</select></label>
+          <div className="practice-setup-details"><span><ListChecks size={14} /> 4 sample questions</span><span><Clock3 size={14} /> Untimed</span><span><Sparkles size={14} /> Immediate feedback</span></div>
+          <Button variant="primary" className="button-wide" onClick={() => { setStage("active"); setQuestionIndex(0); setAnswers(Array(questions.length).fill(null)); setShowExplanation(false); }}>Start sample practice <ArrowRight size={14} /></Button>
+          <div className="demo-hint"><Sparkles size={12} /> Clearly labeled sample questions · Not generated by AI</div>
+        </Panel>
+        <div className="practice-side">
+          <Panel title="Practice history" subtitle="Your recent attempts"><EmptyState icon={Target} title="Your history starts here" detail="Completed sessions will appear here when practice history is connected." /></Panel>
+          <Panel title="A little practice tip" className="practice-tip"><div className="tip-icon"><Sparkles size={17} /></div><strong>Try active recall</strong><p>Pause before revealing an answer and explain the idea in your own words.</p><span>Small tip · Study strategy</span></Panel>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+type ChatMessage = { role: "assistant" | "user"; text: string };
+
+export function MentorPage({ data }: CommonPageProps) {
+  const subjects = workspaceSubjects(data);
+  const careerRoadmap = getCareerRoadmap(data.careerGoal, data.targetSkill);
+  const gpaGuidance = getGpaGuidance(data.currentGpa, data.targetGpa, data.gpaScale);
+  const nextTask = workspaceTasks(data).filter((task) => !task.completed).sort((a, b) => a.dueDate.localeCompare(b.dueDate))[0];
+  const openingMessage = `Hi ${data.profileName || "there"}! Your current direction is ${data.careerGoal || "choosing a career path"}, starting with ${careerRoadmap.skills[0]}. ${gpaGuidance} This mentor is a local preview; a live AI provider isn't connected.`;
+  const [context, setContext] = useState("Whole workspace");
+  const [input, setInput] = useState("");
+  const [messages, setMessages] = useState<ChatMessage[]>([{ role: "assistant", text: openingMessage }]);
+  const submit = (value: string) => {
+    const trimmed = value.trim();
+    if (!trimmed) return;
+    const query = trimmed.toLowerCase();
+    const response = /\b(gpa|grades?|academic results?)\b/.test(query)
+      ? `${gpaGuidance} Keep checking your course results and deadlines; this preview can't predict or guarantee grades.`
+      : /\b(career|roadmap|skill|hackathon|portfolio|tryhackme|platform)\b/.test(query)
+        ? `For ${data.careerGoal || "your career exploration"}, start with ${careerRoadmap.firstMilestone} Focus first on ${careerRoadmap.skills.slice(0, 3).join(", ")}. You could practice through ${careerRoadmap.platforms.join(", ")}.`
+        : /\b(focus|priorit|study plan|next step)\b/.test(query) && nextTask
+          ? `Your next open task is ${nextTask.title}, due ${dueLabel(nextTask.dueDate).toLowerCase()}. Try one focused 25-minute session, then review how it went against your ${data.targetSkill || careerRoadmap.skills[0]} goal.`
+          : `Thanks for sharing that. I can help you plan toward ${data.careerGoal || "your next learning goal"} and organize work in ${currentWorkspace(data).name}. This is a local preview; live AI guidance needs a connected provider.`;
+    setMessages((items) => [...items, { role: "user", text: trimmed }, { role: "assistant", text: response }]);
+    setInput("");
+  };
+  return (
+    <div className="page-content">
+      <PageHeader eyebrow="A STUDY COMPANION" title="AI Mentor" description="Get unstuck, make a plan, or explore a tricky idea." actions={<Badge tone="amber"><span className="status-dot amber-dot" /> Preview · Not connected</Badge>} />
+      <div className="mentor-layout">
+        <div className="mentor-chat">
+          <div className="mentor-chat-head"><div className="mentor-identity"><div className="mentor-avatar"><Sparkles size={18} /></div><span><strong>Gradus Mentor</strong><small><span className="online-dot" /> Goal-aware preview</small></span></div><Button onClick={() => setMessages([{ role: "assistant", text: openingMessage }])}>New chat</Button></div>
+          <div className="chat-context"><span>Context</span><label><BookOpen size={13} /><select value={context} onChange={(event) => setContext(event.target.value)}><option>Whole workspace</option>{subjects.map((subject) => <option key={subject.id}>{subject.title}</option>)}</select><ChevronDown size={12} /></label><small>Only your selected context would be shared with a connected provider.</small></div>
+          <div className="chat-messages">{messages.map((message, index) => <div className={`chat-message ${message.role}`} key={`${index}-${message.text.slice(0, 15)}`}>{message.role === "assistant" && <span className="chat-message-avatar"><Sparkles size={13} /></span>}<div><p>{message.text}</p>{message.role === "assistant" && index > 0 && <span className="ai-disclaimer"><Sparkles size={11} /> Demo response · Verify study advice</span>}</div></div>)}</div>
+          <div className="chat-input-area"><div className="chat-suggestions">{["Help me prioritize", "Explain a topic", "Make a study plan"].map((suggestion) => <button key={suggestion} onClick={() => submit(suggestion)}>{suggestion}</button>)}</div><form className="chat-input" onSubmit={(event) => { event.preventDefault(); submit(input); }}><input value={input} onChange={(event) => setInput(event.target.value)} placeholder="Ask your mentor something..." aria-label="Message your mentor" /><button className="send-button" type="submit" disabled={!input.trim()} aria-label="Send message"><Send size={16} /></button></form><span className="chat-disclaimer"><LockKeyhole size={11} /> This preview is local. No messages leave your browser.</span></div>
+        </div>
+        <div className="mentor-side">
+          <Panel title="Your targets" subtitle="From your study profile">
+            <div className="mentor-target"><span>Career direction</span><strong>{data.careerGoal || "Not set"}</strong></div>
+            <div className="mentor-target"><span>Top skill</span><strong>{data.targetSkill || careerRoadmap.skills[0]}</strong></div>
+            <div className="mentor-target"><span>GPA progress</span><strong>{data.currentGpa === null ? "Current GPA not set" : formatGpa(data.currentGpa, data.gpaScale)} · target {data.targetGpa === null ? "not set" : formatGpa(data.targetGpa, data.gpaScale)}</strong></div>
+            <RoadmapPlatforms platforms={careerRoadmap.platforms.slice(0, 3)} />
+          </Panel>
+          <Panel title="Try asking" subtitle="Choose a starting point">{[{ icon: BookOpen, title: "Explain a topic", text: "Break down a tricky idea" }, { icon: CalendarDays, title: "Make a study plan", text: "Plan around your deadlines" }, { icon: Target, title: "Create practice", text: "Review with sample questions" }, { icon: Sparkles, title: "Find my next step", text: "Choose what to focus on" }].map(({ icon: Icon, title, text }) => <button className="mentor-prompt" key={title} onClick={() => submit(title)}><span><Icon size={16} /></span><strong>{title}<small>{text}</small></strong><ArrowRight size={13} /></button>)}</Panel>
+          <Panel className="mentor-notice"><span className="notice-shield"><LockKeyhole size={16} /></span><strong>Your context stays yours</strong><p>In the connected version, you choose what academic context your mentor can use.</p><span>AI features require a configured provider.</span></Panel>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+const defaultTools = [
+  { name: "GitHub", description: "Explore code repositories and projects.", category: "Development", color: "github", initials: "GH", href: "https://github.com/" },
+  { name: "Google Classroom", description: "Keep course materials close by.", category: "Learning", color: "classroom", initials: "GC", href: "https://classroom.google.com/" },
+  { name: "TryHackMe", description: "Practice cybersecurity in guided labs.", category: "Cybersecurity", color: "tryhackme", initials: "TH", href: "https://tryhackme.com/" },
+  { name: "Hack The Box", description: "Hands-on security learning and labs.", category: "Cybersecurity", color: "htb", initials: "HB", href: "https://www.hackthebox.com/" },
+  { name: "Google Drive", description: "Access your study documents.", category: "Storage", color: "drive", initials: "GD", href: "https://drive.google.com/" },
+  { name: "Notion", description: "Organize notes and ideas.", category: "Productivity", color: "notion", initials: "N", href: "https://www.notion.so/" },
+];
+
+export function ToolsPage({ data, onAddTool, onRemoveTool }: CommonPageProps & { onAddTool: () => void; onRemoveTool: (id: string) => void }) {
+  const [category, setCategory] = useState("All tools");
+  const tools = [...defaultTools.map((tool) => ({ ...tool, custom: false, id: tool.name })), ...data.customTools.map((tool) => ({ ...tool, initials: tool.name.slice(0, 2).toUpperCase(), color: "custom", href: tool.url, custom: true }))];
+  const categories = ["All tools", ...new Set(tools.map((tool) => tool.category))];
+  const filteredTools = category === "All tools" ? tools : tools.filter((tool) => tool.category === category);
+  return (
+    <div className="page-content">
+      <PageHeader eyebrow="YOUR TOOLKIT" title="Tools & integrations" description="The tools you use, gathered in one helpful place." actions={<Button variant="primary" onClick={onAddTool} icon={<Plus size={15} />}>Add a custom link</Button>} />
+      <div className="integration-banner"><span className="integration-banner-icon"><Link2 size={18} /></span><span><strong>Bring your study tools together</strong><small>Catalog examples are shortcuts only; no accounts or data are connected.</small></span><Badge tone="amber">Integrations not connected</Badge></div>
+      <div className="tool-categories">{categories.map((item) => <button key={item} className={item === category ? "active" : ""} onClick={() => setCategory(item)}>{item}</button>)}</div>
+      <div className="tools-grid">{filteredTools.map((tool) => <article className="tool-card" key={tool.id}>
+        <div className={`tool-logo ${tool.color}`}>{tool.initials}</div><div className="tool-status"><span className={`tool-status-dot ${tool.custom ? "available" : ""}`} />{tool.custom ? "Custom link" : "Not connected"}</div>
+        <h3>{tool.name}</h3><span className="eyebrow tool-category">{tool.category}</span><p>{tool.description}</p>
+        <div className="tool-card-actions"><a className="button button-secondary button-small" href={tool.href} target="_blank" rel="noreferrer">Open tool <ExternalLink size={13} /></a>{tool.custom && <button className="icon-button" onClick={() => onRemoveTool(tool.id)} aria-label={`Remove ${tool.name}`}><X size={14} /></button>}</div>
+      </article>)}</div>
+      <div className="tools-footer-note"><LockKeyhole size={14} /> External links open in a new tab. OAuth connections and sync are not configured in this frontend demo.</div>
+    </div>
+  );
+}
+
+export function AnalyticsPage({ data }: CommonPageProps) {
+  const workspace = currentWorkspace(data);
+  const subjects = workspaceSubjects(data);
+  const tasks = workspaceTasks(data);
+  const completed = subjects.filter((subject) => subject.status === "Completed");
+  const earned = completed.reduce((sum, subject) => sum + subject.credits, 0);
+  const doneTasks = tasks.filter((task) => task.completed).length;
+  const topicList = data.topics.filter((topic) => subjects.some((subject) => subject.id === topic.subjectId));
+  const reviewedTopics = topicList.filter((topic) => topic.status === "Mastered" || topic.status === "Reviewed").length;
+  const semData = data.semesters.filter((semester) => semester.workspaceId === workspace.id).map((semester) => {
+    const semesterSubjects = subjects.filter((subject) => subject.semesterId === semester.id);
+    return { semester, completion: semesterSubjects.length ? percent(semesterSubjects.filter((subject) => subject.status === "Completed").length, semesterSubjects.length) : 0, credits: semesterSubjects.reduce((sum, subject) => sum + subject.credits, 0) };
+  });
+  return (
+    <div className="page-content">
+      <PageHeader eyebrow="YOUR PROGRESS, IN PERSPECTIVE" title="Analytics" description="A clear picture of where you've been and where you're going." actions={<label className="select-control analytics-range"><span>Range</span><select defaultValue="All time"><option>All time</option><option>This semester</option></select><ChevronDown size={13} /></label>} />
+      <div className="analytics-stats">
+        <div><span>Credits completed</span><strong>{earned}<small> / {workspace.totalCredits}</small></strong><ProgressBar value={percent(earned, workspace.totalCredits)} /><small>Degree requirements are user-entered demo data</small></div>
+        <div><span>Subjects completed</span><strong>{completed.length}<small> / {subjects.length}</small></strong><ProgressBar value={percent(completed.length, subjects.length)} tone="cyan" /><small>{subjects.length - completed.length} still planned or underway</small></div>
+        <div><span>Tasks completed</span><strong>{doneTasks}<small> / {tasks.length}</small></strong><ProgressBar value={percent(doneTasks, tasks.length)} tone="green" /><small>Across your active workspace</small></div>
+        <div><span>Topics reviewed</span><strong>{reviewedTopics}<small> / {topicList.length}</small></strong><ProgressBar value={percent(reviewedTopics, topicList.length)} tone="amber" /><small>Self-reported topic status</small></div>
+      </div>
+      <div className="analytics-grid">
+        <Panel title="Degree progress by semester" subtitle="Completed subject share · demo data" className="analytics-semesters">
+          <div className="semester-chart">{semData.map(({ semester, completion, credits }) => <div className="semester-chart-column" key={semester.id}><span className="semester-chart-value">{completion}%</span><div className="semester-chart-track"><span style={{ height: `${Math.max(completion, credits ? 5 : 0)}%` }} className={semester.status === "Current" ? "current-bar" : ""} /></div><span className={semester.status === "Current" ? "current-label" : ""}>{`S${semester.sequence}`}</span><small>{semester.status}</small></div>)}</div>
+          <div className="chart-footnote"><span><i className="legend-dot" /> Subjects completed within each semester</span><span>Illustrative plan</span></div>
+        </Panel>
+        <Panel title="Subjects by status" subtitle="Your current workspace"><div className="status-chart">
+          <div className="status-donut" style={{ "--completed": `${percent(completed.length, subjects.length)}%`, "--active": `${percent(subjects.filter((subject) => subject.status === "In progress").length, subjects.length)}%` } as React.CSSProperties}><span>{subjects.length}<small>subjects</small></span></div>
+          <div className="status-legend"><span><i className="legend-complete" /> Completed <strong>{completed.length}</strong></span><span><i className="legend-current" /> In progress <strong>{subjects.filter((subject) => subject.status === "In progress").length}</strong></span><span><i className="legend-planned" /> Planned <strong>{subjects.filter((subject) => subject.status === "Planned").length}</strong></span></div>
+        </div></Panel>
+        <Panel title="Subject progress" subtitle="Your active learning" className="analytics-subject-list">{subjects.filter((subject) => subject.status !== "Completed").map((subject) => <div className="analytics-subject" key={subject.id}><div><span><strong>{subject.title}</strong><small>{subject.code} · {subject.credits} credits</small></span><b>{subject.progress}%</b></div><ProgressBar value={subject.progress} /></div>)}</Panel>
+        <Panel title="Study insights" subtitle="From your demo workspace" className="insights-panel"><div className="insight-card"><span className="insight-icon violet"><Clock3 size={16} /></span><span><small>Study time</small><strong>6.5 hrs</strong><i>Sample weekly estimate</i></span></div><div className="insight-card"><span className="insight-icon cyan"><Target size={16} /></span><span><small>Practice accuracy</small><strong>—</strong><i>Complete a practice session to begin</i></span></div><div className="insight-card"><span className="insight-icon green"><Flame size={16} /></span><span><small>Study streak</small><strong>4 days</strong><i>Sample activity</i></span></div></Panel>
+      </div>
+      <div className="demo-footnote"><span className="demo-indicator" /> GPA goals are self-reported; official course-grade calculations are not connected.</div>
+    </div>
+  );
+}
+
+export function NotificationsPage({
+  data, onMarkNotice, onMarkAll, onDismiss,
+}: CommonPageProps & { onMarkNotice: (id: string) => void; onMarkAll: () => void; onDismiss: (id: string) => void }) {
+  const [filter, setFilter] = useState("All");
+  const notices = data.notices.filter((notice) => filter === "All" || (filter === "Unread" ? notice.unread : !notice.unread));
+  return (
+    <div className="page-content">
+      <PageHeader eyebrow="YOUR UPDATES" title="Notifications" description="A calm place to catch up on what needs your attention." actions={<Button onClick={onMarkAll} disabled={!data.notices.some((notice) => notice.unread)} icon={<Check size={14} />}>Mark all read</Button>} />
+      <Panel className="notification-panel">
+        <div className="notification-filters">{["All", "Unread", "Read"].map((item) => <button key={item} className={filter === item ? "active" : ""} onClick={() => setFilter(item)}>{item}{item === "Unread" && <span>{data.notices.filter((notice) => notice.unread).length}</span>}</button>)}</div>
+        {notices.length ? <div className="notification-list">{notices.map((notice) => <NoticeRow key={notice.id} notice={notice} onMark={() => onMarkNotice(notice.id)} onDismiss={() => onDismiss(notice.id)} />)}</div> : <EmptyState icon={Bell} title="Nothing to see here" detail={filter === "Unread" ? "You're all caught up on unread updates." : "No notifications in this view."} /> }
+        <div className="notification-demo-note"><span className="demo-indicator" /> These are sample notifications for the demo workspace.</div>
+      </Panel>
+    </div>
+  );
+}
+
+function NoticeRow({ notice, onMark, onDismiss }: { notice: Notice; onMark: () => void; onDismiss: () => void }) {
+  return <article className={`notification-row ${notice.unread ? "unread" : ""}`}><span className={`notification-icon ${notice.tone}`}>{notice.tone === "amber" ? <Clock3 size={17} /> : notice.tone === "green" ? <CheckCircle2 size={17} /> : notice.tone === "purple" ? <Sparkles size={17} /> : <BarChart3 size={17} />}</span><span className="notification-copy"><strong>{notice.title}</strong><p>{notice.detail}</p><small>{notice.time}</small></span>{notice.unread && <span className="unread-dot" title="Unread" />}<div className="notification-actions"><button className="icon-button" onClick={onMark} aria-label={notice.unread ? "Mark as read" : "Mark as unread"}><Check size={15} /></button><button className="icon-button" onClick={onDismiss} aria-label="Dismiss notification"><X size={15} /></button></div></article>;
+}
+
+export function SettingsPage({
+  data, onProfileChange, onThemeChange, onTogglePreference, onExport, onReset,
+}: CommonPageProps & {
+  onProfileChange: (profile: Pick<AppData, "profileName" | "currentGpa" | "targetGpa" | "gpaScale" | "careerGoal" | "targetSkill"> & { institution: string }) => void;
+  onThemeChange: (theme: AppData["theme"]) => void;
+  onTogglePreference: (key: "reducedMotion" | "compactLayout" | "deadlines" | "studyReminders" | "productUpdates", value: boolean) => void;
+  onExport: () => void;
+  onReset: () => void;
+}) {
+  const [tab, setTab] = useState("Profile");
+  const [name, setName] = useState(data.profileName);
+  const [institution, setInstitution] = useState(currentWorkspace(data).institution);
+  const [careerGoal, setCareerGoal] = useState(data.careerGoal);
+  const [targetSkill, setTargetSkill] = useState(data.targetSkill);
+  const [currentGpa, setCurrentGpa] = useState(data.currentGpa === null ? "" : String(data.currentGpa));
+  const [targetGpa, setTargetGpa] = useState(data.targetGpa === null ? "" : String(data.targetGpa));
+  const [gpaScale, setGpaScale] = useState(data.gpaScale);
+  useEffect(() => {
+    setName(data.profileName);
+    setInstitution(currentWorkspace(data).institution);
+    setCareerGoal(data.careerGoal);
+    setTargetSkill(data.targetSkill);
+    setCurrentGpa(data.currentGpa === null ? "" : String(data.currentGpa));
+    setTargetGpa(data.targetGpa === null ? "" : String(data.targetGpa));
+    setGpaScale(data.gpaScale);
+  }, [data.profileName, data.workspaces, data.activeWorkspaceId, data.careerGoal, data.targetSkill, data.currentGpa, data.targetGpa, data.gpaScale]);
+  const currentGpaValue = currentGpa.trim() ? Number(currentGpa) : null;
+  const targetGpaValue = targetGpa.trim() ? Number(targetGpa) : null;
+  const validProfileGpas = [currentGpaValue, targetGpaValue].every((value) => value === null || (Number.isFinite(value) && value >= 0 && value <= gpaScale));
+  const tabs = ["Profile", "Preferences", "Academic", "AI & privacy", "Data"];
+  return (
+    <div className="page-content">
+      <PageHeader eyebrow="MAKE GRADUS YOURS" title="Settings" description="Your profile and preferences, all in one place." />
+      <div className="settings-layout">
+        <nav className="settings-nav" aria-label="Settings sections">{tabs.map((item) => <button key={item} className={tab === item ? "active" : ""} onClick={() => setTab(item)}>{item === "Profile" ? <span className="avatar settings-avatar">A</span> : item === "Preferences" ? <Settings2 size={16} /> : item === "Academic" ? <GraduationCap size={16} /> : item === "AI & privacy" ? <LockKeyhole size={16} /> : <FileText size={16} />}{item}</button>)}</nav>
+        <Panel className="settings-panel">
+          {tab === "Profile" && <>
+            <div className="settings-section-head"><h2>Profile and goals</h2><p>Your study profile shapes the roadmap and mentor preview.</p></div>
+            <div className="profile-edit-card"><div className="avatar profile-large">{name.trim().charAt(0).toUpperCase() || "S"}</div><div><strong>{name || "Student"}</strong><span>Personal study profile</span></div></div>
+            <label className="field-label">Display name<input className="field-control" autoComplete="name" value={name} onChange={(event) => setName(event.target.value)} /></label>
+            <label className="field-label">University or institution<input className="field-control" autoComplete="organization" value={institution} onChange={(event) => setInstitution(event.target.value)} /></label>
+            <label className="field-label">Future career goal<input className="field-control" value={careerGoal} onChange={(event) => setCareerGoal(event.target.value)} /></label>
+            <label className="field-label">Top skill to build<input className="field-control" value={targetSkill} onChange={(event) => setTargetSkill(event.target.value)} /></label>
+            <div className="form-two-col">
+              <label className="field-label">GPA scale<select className="field-control" value={gpaScale} onChange={(event) => setGpaScale(Number(event.target.value))}><option value={4}>4.0 scale</option><option value={5}>5.0 scale</option><option value={10}>10.0 scale</option><option value={100}>Percentage</option></select></label>
+              <label className="field-label">Current GPA (achieved)<input className="field-control" type="number" min="0" max={gpaScale} step="0.01" value={currentGpa} onChange={(event) => setCurrentGpa(event.target.value)} placeholder="Optional" /></label>
+            </div>
+            <label className="field-label">Target GPA<input className="field-control" type="number" min="0" max={gpaScale} step="0.01" value={targetGpa} onChange={(event) => setTargetGpa(event.target.value)} placeholder="Optional" /></label>
+            {!validProfileGpas && <small className="settings-validation-error">Enter GPA values between 0 and {gpaScale}.</small>}
+            <div className="settings-save-row"><span>Your profile is stored in this browser.</span><Button variant="primary" disabled={!name.trim() || !institution.trim() || !careerGoal.trim() || !validProfileGpas} onClick={() => onProfileChange({ profileName: name.trim(), institution: institution.trim(), careerGoal: careerGoal.trim(), targetSkill: targetSkill.trim(), currentGpa: currentGpaValue, targetGpa: targetGpaValue, gpaScale })}>Save profile</Button></div>
+          </>}
+          {tab === "Preferences" && <><div className="settings-section-head"><h2>Appearance & preferences</h2><p>Choose the feel of your study space.</p></div><div className="settings-option"><span><strong>Theme</strong><small>Choose the appearance of Gradus.</small></span><div className="theme-options">{(["dark", "light"] as const).map((theme) => <button key={theme} className={data.theme === theme ? "selected" : ""} onClick={() => onThemeChange(theme)}><span className={`theme-preview ${theme}`} />{theme === "dark" ? "Black" : "White"}{data.theme === theme && <Check size={13} />}</button>)}</div></div><div className="settings-option"><span><strong>Reduced motion</strong><small>Use fewer animations and transitions.</small></span><label className="switch"><input type="checkbox" checked={data.reducedMotion} onChange={(event) => onTogglePreference("reducedMotion", event.target.checked)} /><span /></label></div><div className="settings-option"><span><strong>Compact layout</strong><small>Bring more information into view.</small></span><label className="switch"><input type="checkbox" checked={data.compactLayout} onChange={(event) => onTogglePreference("compactLayout", event.target.checked)} /><span /></label></div><div className="settings-section-head settings-subsection"><h2>Notifications</h2><p>Choose which reminders you see in the app.</p></div>{([["Task deadlines", "deadlines"], ["Study reminders", "studyReminders"], ["Product updates", "productUpdates"]] as const).map(([item, key]) => <div className="settings-option" key={item}><span><strong>{item}</strong><small>In-app notification</small></span><label className="switch"><input type="checkbox" checked={data.notificationPreferences[key]} onChange={(event) => onTogglePreference(key, event.target.checked)} /><span /></label></div>)}</>}
+          {tab === "Academic" && <><div className="settings-section-head"><h2>Academic preferences</h2><p>Personalize your academic planning workspace.</p></div><div className="settings-info-row"><span><GraduationCap size={16} /><strong>Default workspace</strong></span><Badge tone="purple">{currentWorkspace(data).name}</Badge></div><div className="settings-info-row"><span><CalendarDays size={16} /><strong>Academic calendar</strong></span><span>Semester-based · Demo</span></div><div className="settings-info-row"><span><BarChart3 size={16} /><strong>GPA scale</strong></span><span>{data.gpaScale === 100 ? "Percentage" : `${data.gpaScale}.0 scale`}</span></div><div className="settings-callout"><Target size={16} /><span><strong>Self-reported GPA goals</strong><small>{data.currentGpa === null ? "Add an achieved GPA when available." : `Current ${formatGpa(data.currentGpa, data.gpaScale)}.`} {data.targetGpa === null ? "Set a target in Profile settings." : `Target ${formatGpa(data.targetGpa, data.gpaScale)}.`} Gradus does not calculate official grades.</small></span></div></>}
+          {tab === "AI & privacy" && <><div className="settings-section-head"><h2>AI & privacy</h2><p>You stay in control of your learning context.</p></div><div className="settings-option"><span><strong>AI features</strong><small>AI is not configured in this frontend demo.</small></span><Badge tone="amber">Not connected</Badge></div><div className="settings-option"><span><strong>Allow workspace context</strong><small>Choose whether academic details can be shared with a future AI provider.</small></span><label className="switch"><input type="checkbox" /><span /></label></div><div className="settings-callout"><LockKeyhole size={16} /><span><strong>Nothing leaves your browser</strong><small>AI Mentor replies in this demo are sample text. No external service is contacted.</small></span></div><Button onClick={() => window.alert("There are no saved AI conversations in this demo.")}>Clear chat history</Button></>}
+          {tab === "Data" && <><div className="settings-section-head"><h2>Your data</h2><p>Export or reset this browser's demo data.</p></div><div className="data-action-card"><span className="data-action-icon"><FileText size={17} /></span><span><strong>Export your workspace</strong><small>Download a JSON copy of your current demo data.</small></span><Button onClick={onExport}>Export data <ArrowDownRight size={14} /></Button></div><div className="data-action-card"><span className="data-action-icon danger-icon"><X size={17} /></span><span><strong>Reset demo data</strong><small>Restore the original sample workspace and tasks.</small></span><Button variant="danger" onClick={onReset}>Reset demo</Button></div><div className="settings-callout"><LockKeyhole size={16} /><span><strong>Frontend-only storage</strong><small>Demo data is held in local browser storage. Authentication, cloud sync, and secure deletion require a backend.</small></span></div></>}
+        </Panel>
+      </div>
+    </div>
+  );
+}
+
+export function HelpPage({ onNavigate }: CommonPageProps) {
+  const [open, setOpen] = useState<number | null>(0);
+  const faqs = [
+    ["Can I connect my university account?", "Not in this frontend demo. University and LMS integrations require a supported API, your consent, and a connected backend."],
+    ["Are these subjects and deadlines real?", "No. This workspace is seeded with clearly illustrative demo data. You can try local interactions, but nothing syncs to a server."],
+    ["Does the AI Mentor use a real AI model?", "No. Mentor responses are sample preview messages. A model provider and server-side setup will be required."],
+    ["Can I export my data?", "Yes. Open Settings → Data to download your current browser demo state as JSON."],
+  ];
+  return <div className="page-content"><PageHeader eyebrow="HERE WHEN YOU NEED US" title="Help & plans" description="A little guidance for your Gradus workspace." /><div className="help-layout"><div><Panel title="Frequently asked" subtitle="A few helpful answers">{faqs.map(([question, answer], index) => <div className="faq-item" key={question}><button onClick={() => setOpen(open === index ? null : index)}><strong>{question}</strong><ChevronDown size={15} className={open === index ? "rotated" : ""} /></button>{open === index && <p>{answer}</p>}</div>)}</Panel><Panel title="Need a hand?" subtitle="We’re happy to help"><p className="help-copy">Gradus is being built as your academic home base. Account support will be available when sign-in is implemented.</p><Button onClick={() => onNavigate("Settings")} icon={<ArrowRight size={14} />}>Open settings</Button></Panel></div><div className="help-side"><Panel className="plan-card"><span className="plan-spark"><Sparkles size={17} /></span><span className="eyebrow">GRADUS PREVIEW</span><h2>Your academic journey,<br />with room to grow.</h2><p>Everything you see here is a frontend preview. Plans and billing aren't available yet.</p><Badge tone="purple">Demo · No billing</Badge></Panel><Panel title="About Gradus"><div className="about-row"><span>Product</span><strong>Gradus</strong></div><div className="about-row"><span>Version</span><strong>Frontend preview · 0.1.0</strong></div><div className="about-row"><span>Storage</span><strong>This browser only</strong></div></Panel></div></div></div>;
+}
