@@ -1,7 +1,7 @@
 import { askGemini, getGeminiStatus, type GeminiTurn } from "./backend";
 import type { AppData } from "./types";
 
-export type BrowserAiProvider = "gemini" | "claude" | "openai-compatible";
+export type BrowserAiProvider = "gemini" | "claude" | "groq" | "openai-compatible";
 export type BrowserAiProviderConfig = {
   provider: BrowserAiProvider;
   apiKey: string;
@@ -29,19 +29,21 @@ type AiRequest = {
 type JsonRecord = Record<string, unknown>;
 
 const storageKey = "gradus-browser-ai-settings-v1";
-const providers: BrowserAiProvider[] = ["gemini", "claude", "openai-compatible"];
+const providers: BrowserAiProvider[] = ["gemini", "claude", "groq", "openai-compatible"];
 const serverUnavailableMessage = "Gradus services are temporarily unavailable. Please try again in a moment.";
 const serverSetupGuidance = "Server-side Gemini is unavailable. Configure a browser provider in Settings → AI & privacy, or check the Vercel deployment.";
 
 export const browserAiProviderLabels: Record<BrowserAiProvider, string> = {
   gemini: "Google Gemini",
   claude: "Anthropic Claude",
+  groq: "Groq",
   "openai-compatible": "OpenAI-compatible API",
 };
 
 export const defaultAiModels: Record<BrowserAiProvider, string> = {
   gemini: "gemini-3.6-flash",
   claude: "claude-sonnet-5-5",
+  groq: "openai/gpt-oss-20b",
   "openai-compatible": "",
 };
 
@@ -330,7 +332,9 @@ async function requestProvider(config: BrowserAiProviderConfig, input: AiRequest
     return text;
   }
 
-  const baseUrl = validateCustomBaseUrl(config.baseUrl ?? "");
+  const baseUrl = config.provider === "groq"
+    ? "https://api.groq.com/openai/v1"
+    : validateCustomBaseUrl(config.baseUrl ?? "");
   const endpoint = baseUrl.endsWith("/chat/completions") ? baseUrl : `${baseUrl}/chat/completions`;
   const result = await postJson(endpoint, {
     method: "POST",
@@ -345,7 +349,7 @@ async function requestProvider(config: BrowserAiProviderConfig, input: AiRequest
         ...history.map((turn) => ({ role: turn.role, content: turn.text })),
         { role: "user", content: input.message },
       ],
-      max_tokens: 1200,
+      ...(config.provider === "groq" ? { max_completion_tokens: 1200 } : { max_tokens: 1200 }),
     }),
   }, browserAiProviderLabels[config.provider]);
   const choices = Array.isArray(result.choices) ? result.choices : [];

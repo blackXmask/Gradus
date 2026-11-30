@@ -127,7 +127,7 @@ export function AssistantWidget({ data, promptRequest, onPromptHandled, showLaun
           <div className="assistant-settings-intro">
             <span className="assistant-settings-icon"><ShieldCheck size={17} /></span>
             <strong>Choose your AI provider</strong>
-            <p>Add Gemini, Claude, or a compatible model in Settings → AI & privacy. Browser keys stay in this browser and are sent directly to the provider.</p>
+            <p>Add Gemini, Claude, Groq, or a compatible model in Settings → AI & privacy. Browser keys stay in this browser and are sent directly to the provider.</p>
           </div>
           <div className={`assistant-key-status ${aiConfigured ? "" : "assistant-status-missing"}`} role="status">
             {aiConfigured ? <><Sparkles size={13} /> Ready · {providerStatus.provider} · {providerStatus.model}</> : <>{providerStatus.error || "Choose a browser provider in Settings, or configure server-side Gemini on Vercel."}</>}
