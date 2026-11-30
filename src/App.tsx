@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { ArrowRight, BookOpen, Check, ChevronDown, FileUp, Plus, Search } from "lucide-react";
 import { AssistantWidget, type AssistantPromptRequest } from "./AssistantWidget";
+import { getWorkspaceSnapshot, saveWorkspaceSnapshot } from "./backend";
 import { Button, Modal, Sidebar, Topbar } from "./components";
 import {
   AnalyticsPage, CalendarPage, Dashboard, DegreeMap, HelpPage, LandingPage, LearnPage, MentorPage,
@@ -8,6 +9,7 @@ import {
 } from "./pages";
 import { createDemoData, loadAppData, saveAppData } from "./types";
 import type { AppData, CustomTool, PageId, Subject, Task } from "./types";
+import type { ClassroomAssignment } from "./pages";
 
 type ModalKind = "task" | "subject" | "workspace" | "tool" | "upload" | null;
 const pageIds: PageId[] = ["Welcome", "Onboarding", "Home", "Degree Map", "Calendar", "Learn", "Practice", "AI Mentor", "Tools", "Analytics", "Notifications", "Workspace", "Settings", "Help & plans"];
@@ -55,6 +57,8 @@ function SearchResults({
 
 function App() {
   const [data, setData] = useState<AppData>(loadAppData);
+  const [workspaceSync, setWorkspaceSync] = useState<"loading" | "online" | "offline" | "conflict">("loading");
+  const [workspaceSyncMessage, setWorkspaceSyncMessage] = useState("");
   const [page, setPageState] = useState<PageId>(() => !window.location.hash && !data.onboardingComplete ? "Onboarding" : pageFromHash());
   const [modal, setModal] = useState<ModalKind>(null);
   const [mobileOpen, setMobileOpen] = useState(false);
@@ -64,13 +68,82 @@ function App() {
   const [toast, setToast] = useState("");
   const [assistantPromptRequest, setAssistantPromptRequest] = useState<AssistantPromptRequest | null>(null);
   const assistantPromptSequence = useRef(0);
+  const initialData = useRef(data);
+  const workspaceRevision = useRef<number | null>(null);
+  const workspaceSyncRef = useRef(workspaceSync);
+  const workspaceSaveQueue = useRef<Promise<void>>(Promise.resolve());
   const queueAssistantPrompt = useCallback((prompt: string) => {
     assistantPromptSequence.current += 1;
     setAssistantPromptRequest({ id: assistantPromptSequence.current, prompt });
   }, []);
   const clearAssistantPrompt = useCallback(() => setAssistantPromptRequest(null), []);
 
-  useEffect(() => saveAppData(data), [data]);
+  useEffect(() => {
+    let active = true;
+    const setSyncState = (state: typeof workspaceSync, message = "") => {
+      workspaceSyncRef.current = state;
+      setWorkspaceSync(state);
+      setWorkspaceSyncMessage(message);
+    };
+    void (async () => {
+      try {
+        let snapshot = await getWorkspaceSnapshot();
+        if (!snapshot.data) {
+          try {
+            const revision = await saveWorkspaceSnapshot(initialData.current, null);
+            snapshot = { data: initialData.current, revision };
+          } catch (error) {
+            if (!(error instanceof Error) || !error.message.includes("changed in another session")) throw error;
+            snapshot = await getWorkspaceSnapshot();
+            if (!snapshot.data) throw error;
+          }
+        }
+        if (!active || !snapshot.data) return;
+        workspaceRevision.current = snapshot.revision;
+        setData(snapshot.data);
+        saveAppData(snapshot.data);
+        setPageState(window.location.hash
+          ? pageFromHash()
+          : snapshot.data.onboardingComplete ? "Home" : "Onboarding");
+        setSyncState("online");
+      } catch (error) {
+        if (!active) return;
+        const detail = error instanceof Error ? error.message : "The server could not load your workspace.";
+        setSyncState("offline", `Cloud sync is unavailable; changes are saved in this browser only. ${detail}`);
+      }
+    })();
+    return () => { active = false; };
+  }, []);
+
+  useEffect(() => {
+    saveAppData(data);
+    if (workspaceSync !== "online") return;
+    let active = true;
+    const timeout = window.setTimeout(() => {
+      workspaceSaveQueue.current = workspaceSaveQueue.current.then(async () => {
+        if (!active || workspaceSyncRef.current !== "online") return;
+        try {
+          const revision = await saveWorkspaceSnapshot(data, workspaceRevision.current);
+          workspaceRevision.current = revision;
+          if (active) setWorkspaceSyncMessage("");
+        } catch (error) {
+          if (!active) return;
+          const conflict = error instanceof Error && error.message.includes("changed in another session");
+          const detail = error instanceof Error ? error.message : "The server could not save your workspace.";
+          const message = conflict
+            ? `Cloud data changed in another session. This tab's newer edits remain in browser storage; export them before reloading. ${detail}`
+            : `Cloud sync paused; changes remain saved in this browser. ${detail}`;
+          workspaceSyncRef.current = conflict ? "conflict" : "offline";
+          setWorkspaceSync(conflict ? "conflict" : "offline");
+          setWorkspaceSyncMessage(message);
+        }
+      });
+    }, 500);
+    return () => {
+      active = false;
+      window.clearTimeout(timeout);
+    };
+  }, [data, workspaceSync]);
   useEffect(() => {
     document.documentElement.dataset.theme = data.theme;
     document.documentElement.dataset.reducedMotion = String(data.reducedMotion);
@@ -131,6 +204,28 @@ function App() {
     ...previous,
     tasks: previous.tasks.map((task) => task.id === id ? { ...task, completed: !task.completed } : task),
   }), "Task updated");
+
+  const importClassroomAssignments = useCallback((assignments: ClassroomAssignment[]) => {
+    setData((previous) => {
+      const existingIds = new Set(previous.tasks.map((task) => task.id));
+      const importedTasks: Task[] = assignments
+        .filter((assignment) => {
+          if (existingIds.has(assignment.externalId)) return false;
+          existingIds.add(assignment.externalId);
+          return true;
+        })
+        .map((assignment) => ({
+          id: assignment.externalId,
+          workspaceId: previous.activeWorkspaceId,
+          title: assignment.title,
+          dueDate: assignment.dueDate,
+          priority: "Medium",
+          type: "Assignment",
+          completed: false,
+        }));
+      return importedTasks.length ? { ...previous, tasks: [...importedTasks, ...previous.tasks] } : previous;
+    });
+  }, []);
 
   const markTopic = (id: string) => {
     const nextStatus: Record<string, string> = { "Not started": "Studying", Studying: "Reviewed", Reviewed: "Mastered", Mastered: "Not started" };
@@ -291,7 +386,7 @@ function App() {
       case "Learn": return <LearnPage data={data} onNavigate={setPage} onMarkTopic={markTopic} />;
       case "Practice": return <PracticePage data={data} onNavigate={setPage} />;
       case "AI Mentor": return <MentorPage data={data} onNavigate={setPage} />;
-      case "Tools": return <ToolsPage data={data} onNavigate={setPage} onAddTool={() => setModal("tool")} onRemoveTool={removeTool} />;
+      case "Tools": return <ToolsPage data={data} onNavigate={setPage} onAddTool={() => setModal("tool")} onRemoveTool={removeTool} onImportClassroom={importClassroomAssignments} />;
       case "Analytics": return <AnalyticsPage data={data} onNavigate={setPage} />;
       case "Notifications": return <NotificationsPage data={data} onNavigate={setPage} onMarkNotice={markNotice} onMarkAll={markAllNotices} onDismiss={dismissNotice} />;
       case "Workspace": return <WorkspacePage data={data} onNavigate={setPage} onOpenSubject={openSubject} onAddSubject={() => setModal("subject")} onAddWorkspace={() => setModal("workspace")} onToggleTask={toggleTask} />;
@@ -316,14 +411,17 @@ function App() {
       case "Help & plans": return <HelpPage data={data} onNavigate={setPage} />;
       default: return null;
     }
-  }, [data, page, queueAssistantPrompt, selectedSubjectId, setPage]);
+  }, [data, importClassroomAssignments, page, queueAssistantPrompt, selectedSubjectId, setPage]);
 
   const activeSubjects = data.subjects.filter((subject) => subject.workspaceId === data.activeWorkspaceId);
   const activeSemesters = data.semesters.filter((semester) => semester.workspaceId === data.activeWorkspaceId);
   const activeWorkspace = data.workspaces.find((workspace) => workspace.id === data.activeWorkspaceId);
 
-  if (page === "Welcome") return <LandingPage onNavigate={setPage} />;
-  if (page === "Onboarding") return <OnboardingPage data={data} required={!data.onboardingComplete} onNavigate={setPage} onComplete={(profile) => {
+  if (workspaceSync === "loading") return <div className="workspace-loading" role="status"><img src="/assets/gradus-logo.png" alt="Gradus" /><span>Loading your workspace…</span></div>;
+  const cloudNotice = workspaceSyncMessage && <div className={`workspace-sync-notice ${workspaceSync}`} role="alert">{workspaceSyncMessage}</div>;
+
+  if (page === "Welcome") return <>{cloudNotice}<LandingPage onNavigate={setPage} /></>;
+  if (page === "Onboarding") return <>{cloudNotice}<OnboardingPage data={data} required={!data.onboardingComplete} onNavigate={setPage} onComplete={(profile) => {
     const workspaceId = makeId("workspace");
     const semesterId = makeId("semester");
     updateData((previous) => ({
@@ -349,24 +447,25 @@ function App() {
       onboardingComplete: true,
     }), "Your workspace is ready");
     setPage("Home");
-  }} />;
+  }} /></>;
 
   return (
     <div className="app-shell">
       <Sidebar data={data} page={page} setPage={setPage} onNewWorkspace={() => setModal("workspace")} onToggle={() => setMobileOpen((value) => !value)} mobileOpen={mobileOpen} />
       <div className="app-main">
+        {cloudNotice}
         <Topbar page={selectedSubjectId ? "Workspace" : page} data={data} onMenu={() => setMobileOpen(true)} onQuickAdd={openQuickAdd} searchValue={searchValue} onSearch={onSearchChange} />
         {searchOpen && <><button className="search-dismiss" aria-label="Close search" onClick={() => { setSearchOpen(false); setSearchValue(""); }} /><div className="search-anchor"><SearchResults value={searchValue} data={data} onChoosePage={setPage} onChooseSubject={openSearchSubject} onChooseTask={() => setPage("Calendar")} onClose={() => setSearchOpen(false)} /></div></>}
         <main className="main-scroll">{pageContent}</main>
       </div>
-      <AssistantWidget data={data} promptRequest={assistantPromptRequest} onPromptHandled={clearAssistantPrompt} />
+      <AssistantWidget data={data} promptRequest={assistantPromptRequest} onPromptHandled={clearAssistantPrompt} showLauncher={page !== "Home"} />
       {toast && <div className="toast-message" role="status"><Check size={15} />{toast}</div>}
       {modal === "task" && <Modal title="Add a task" eyebrow="QUICK ADD" onClose={() => setModal(null)}>
         <form className="modal-form" onSubmit={addTask}>
           <label className="field-label">Task name<input className="field-control" name="title" autoFocus placeholder="e.g. Review lecture notes" required /></label>
           <div className="form-two-col"><label className="field-label">Due date<input className="field-control" name="dueDate" type="date" defaultValue={defaultDueDate()} required /></label><label className="field-label">Priority<select className="field-control" name="priority" defaultValue="Medium"><option>Low</option><option>Medium</option><option>High</option></select></label></div>
           <div className="form-two-col"><label className="field-label">Type<select className="field-control" name="type"><option>Assignment</option><option>Exam</option><option>Study</option><option>Personal</option></select></label><label className="field-label">Subject<select className="field-control" name="subjectId"><option value="">No subject</option>{activeSubjects.map((subject) => <option value={subject.id} key={subject.id}>{subject.code} · {subject.title}</option>)}</select></label></div>
-          <div className="modal-form-foot"><span>Saved to this browser's demo workspace.</span><div><Button type="button" onClick={() => setModal(null)}>Cancel</Button><Button type="submit" variant="primary">Add task <ArrowRight size={14} /></Button></div></div>
+          <div className="modal-form-foot"><span>Saved to your workspace and synced to Neon when online.</span><div><Button type="button" onClick={() => setModal(null)}>Cancel</Button><Button type="submit" variant="primary">Add task <ArrowRight size={14} /></Button></div></div>
         </form>
       </Modal>}
       {modal === "subject" && <Modal title="Add a subject" eyebrow="DEGREE PLAN" onClose={() => setModal(null)}>

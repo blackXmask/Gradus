@@ -1,17 +1,20 @@
-# Gradus frontend preview
+# Gradus academic workspace
 
-Gradus is a responsive, desktop-first academic planning workspace based on the supplied software requirements specification and UI references. This repository currently contains the frontend only. Login, signup, cloud sync, document parsing, real AI, OAuth connections, and billing are intentionally not implemented.
+Gradus is a responsive academic planning workspace with Vercel API routes for browser-bound workspace persistence, Google Gemini mentor replies, and Google Classroom, Calendar, and Gmail actions. Login/signup and other provider integrations are not part of this phase.
 
 ## Run locally
 
-Requirements: Node.js 20 or later.
+Requirements: Node.js 20 or later. Vite runs the frontend only; use the Vercel CLI for the API.
 
 ```bash
 npm install
-npm run dev
+npx vercel link
+npx vercel dev
 ```
 
-Vite prints a local URL (normally `http://localhost:5173`). On a fresh browser, required onboarding collects the student's name, institution, degree, achieved and target GPA, career goal, and a skill to build before creating a workspace. The dashboard and mentor then show a profile-based roadmap preview, and these goals can be edited in **Settings → Profile**. Existing sample workspaces remain available from the welcome page. Interactive changes are saved in the current browser using `localStorage`; use **Settings → Data → Reset demo** to restore the seed content.
+Create a local `.env.local` from [.env.example](./.env.example) and fill it with local development credentials before starting Vercel. `.env.local` is ignored by Git. `npm run dev` remains available for frontend-only work; in that mode the app clearly reports that cloud sync and live provider APIs are unavailable.
+
+On a fresh browser, onboarding collects the student's name, institution, degree, GPA goals, career goal, and target skill. Data is cached in browser storage and, when configured, synchronized to Neon. Existing sample workspaces remain available; use **Settings → Data → Reset demo** to restore the local seed content.
 
 ## Available screens
 
@@ -21,8 +24,9 @@ Vite prints a local URL (normally `http://localhost:5173`). On a fresh browser, 
 - Calendar and deadline management
 - Learning path and local focus timer
 - Sample MCQ practice with answer review
-- AI mentor and floating assistant previews with profile-aware sample guidance and provider settings
+- Live Google Gemini mentor and assistant, with workspace or subject context
 - Tools catalog and custom external links
+- Google OAuth connection, Classroom coursework import, Google Calendar sync for open tasks, and explicit Gmail sending (requires server setup)
 - Analytics, notifications, settings, data export, help, and plan preview
 
 Supplied artwork and the Gradus wordmark live in `public/assets/` and are served as static files. Sample data is illustrative and is not an authoritative degree plan.
@@ -36,6 +40,25 @@ npm run preview
 
 ## Deploy to Vercel
 
-Import this folder as a Vercel project. Vercel detects the Vite app automatically; use `npm run build` as the build command and `dist` as the output directory. No environment variables or backend services are required for this frontend preview.
+Import this folder as a Vercel project. Use `npm run build` as the build command and `dist` as the output directory. Set the following variables under **Vercel Project → Settings → Environment Variables** (see [.env.example](./.env.example)):
 
-The personalized roadmap and mentor responses are local previews, not live AI recommendations. The assistant's Gemini, Claude, and OpenAI-compatible settings are also UI previews only: no provider calls are made. API keys entered there remain in component memory only, are not saved or sent, and are cleared when the assistant closes. Before enabling live AI, connect a backend and keep provider secrets server-side. The current local demo storage is not suitable for sensitive or production data.
+- `DATABASE_URL`: Neon PostgreSQL connection string. The API creates its tables on first use.
+- `INTEGRATION_SESSION_SECRET`: random secret of at least 32 bytes, used to derive anonymous browser ownership and sign OAuth state.
+- `INTEGRATION_ENCRYPTION_KEY`: 32-byte key encoded as base64 or 64 hexadecimal characters. It encrypts workspace data and Google OAuth tokens using AES-256-GCM. Keep it private and stable; rotating it requires reconnecting Google and makes previously encrypted workspace data unreadable.
+- `GEMINI_API_KEY`: Google AI Studio API key. It is read only by Vercel functions and is never sent to the browser or stored in workspace data.
+- `GEMINI_MODEL`: optional Gemini model code; defaults to `gemini-3.6-flash`.
+- `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET`: OAuth web application credentials from Google Cloud.
+- `GOOGLE_REDIRECT_URI`: exact deployed callback URL, `https://your-domain.example/api/integrations/google/callback`.
+- `APP_ORIGIN`: public app origin, for example `https://your-domain.example`.
+
+Add the Gemini key through Vercel's Environment Variables page or `vercel env add GEMINI_API_KEY`. **Do not commit, paste into source code, or deploy a `.env` file.** The key previously pasted into chat should be revoked and replaced before configuring Vercel. To use Vercel CLI locally, put a separate development key in your ignored `.env.local`.
+
+In Google Cloud Console, enable the Google Classroom API, Google Calendar API, and Gmail API. Configure an OAuth consent screen and a Web application OAuth client. Add the exact callback URL above as an authorized redirect URI. The app requests OpenID/email, read-only Classroom coursework, Calendar event management, and Gmail send scopes. Configure the consent screen and publishing status to meet Google's requirements for your intended audience; Gmail and Classroom scopes may require review or a Workspace administrator's approval.
+
+The Tools page lets a user import due-dated coursework into the active workspace (repeated imports are deduplicated), sync open tasks to the primary Google Calendar, and compose and send Gmail. These are explicit user actions. Calendar events are matched by a private Gradus task ID so re-syncs update existing events. Workspace data and OAuth tokens are encrypted before storage in Neon.
+
+The app intentionally has no login/signup in this phase. A random HTTP-only browser cookie identifies the anonymous workspace; clearing that cookie loses access to that browser-bound cloud record, and it cannot be recovered or accessed from another device. This is not a substitute for production user accounts.
+
+Mentor prompts and a limited academic context (profile goals, GPA targets, subjects, and upcoming tasks) are sent to Gemini when a user submits a prompt. Chat history is held in page memory and is not stored server-side. The API limits message sizes and requests per browser session. Gemini responses can be inaccurate; verify academic decisions with your institution. Gemini is chat-only in this phase and does not autonomously send emails or change calendars.
+
+WhatsApp, Instagram, Outlook, Notion, Trello, GitHub actions, and billing are not connected. They require separate provider app credentials and/or business-account setup.

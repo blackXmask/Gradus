@@ -3,13 +3,14 @@ import {
   ArrowDownRight, ArrowRight, ArrowUpRight, BarChart3, Bell, BookOpen, Check, CheckCircle2,
   CalendarDays, ChevronDown, ChevronLeft, ChevronRight, Circle, Clock3, ExternalLink, FileText, Filter,
   Flame, GraduationCap, Layers3, Link2, ListChecks, LockKeyhole, Map as MapIcon, MoreHorizontal, NotebookPen, Play,
-  Plus, Send, Settings2, Sparkles, Target, Timer, Upload, WandSparkles, X,
+  Plus, RotateCcw, Search, Send, Settings2, Sparkles, Target, Timer, Upload, WandSparkles, X, ZoomIn, ZoomOut,
 } from "lucide-react";
 import {
   Badge, Button, EmptyState, PageHeader, Panel, ProgressBar,
 } from "./components";
 import { Logo } from "./components";
 import { dueLabel } from "./types";
+import { askGemini, getGeminiStatus, type GeminiTurn } from "./backend";
 import { formatGpa, getCareerRoadmap, getGpaGuidance, getPlatformUrl } from "./personalization";
 import type { AppData, Notice, PageId, Subject, Task, Topic } from "./types";
 
@@ -208,20 +209,8 @@ export function Dashboard({
         actions={<Button variant="primary" icon={<Plus size={16} />} onClick={onQuickAdd}>New task</Button>}
       />
       <div className="dashboard-hero">
-        <div className="hero-text">
-          <div className="hero-kicker"><span className="status-dot" /> YOUR STUDY SPACE</div>
-          <h2>Make today<br /><em>count.</em></h2>
-          <p>One focused session at a time.<br />You're doing better than you think.</p>
-          <Button variant="primary" onClick={() => onNavigate("Learn")} icon={<Play size={14} fill="currentColor" />}>Start learning</Button>
-          <div className="hero-meta"><span><Flame size={14} />{workspace.id === "workspace-cs" ? "4 day streak · sample" : "Start your study streak"}</span><i /> <span>{activeTaskCount} tasks to go</span></div>
-        </div>
         <div className="hero-composer-shell">
           <form className="hero-composer" onSubmit={submitAssistantPrompt}>
-            <div className="hero-composer-heading">
-              <span className="hero-composer-icon"><Sparkles size={15} /></span>
-              <span><strong>Ask your study copilot</strong><small>Personalized to your courses and goals</small></span>
-              <span className="hero-preview-badge">PREVIEW</span>
-            </div>
             <textarea
               value={assistantPrompt}
               onChange={(event) => setAssistantPrompt(event.target.value)}
@@ -232,22 +221,26 @@ export function Dashboard({
                 }
               }}
               rows={2}
-              placeholder="Ask about your studies or what to focus on..."
-              aria-label="Ask your study copilot"
+              placeholder="Ask about your courses, GPA goals, deadlines, or what to focus on..."
+              aria-label="Ask Gradus about your studies"
             />
             <div className="hero-composer-footer">
-              <div className="hero-prompt-suggestions">
+              <div className="hero-composer-tools">
+                <span className="hero-composer-mode"><Sparkles size={13} /> Study copilot</span>
                 {["Plan my day", "Check deadlines"].map((prompt) => (
-                  <button type="button" key={prompt} onClick={() => setAssistantPrompt(prompt)}>{prompt}</button>
+                  <button className="hero-prompt-chip" type="button" key={prompt} onClick={() => setAssistantPrompt(prompt)}>{prompt}</button>
                 ))}
               </div>
-              <button className="hero-send-button" type="submit" disabled={!assistantPrompt.trim()} aria-label="Send prompt to study copilot">
-                <Send size={14} /> Ask
+              <button className="hero-send-button" type="submit" disabled={!assistantPrompt.trim()} aria-label="Send prompt to Gradus">
+                <ArrowUpRight size={16} />
               </button>
             </div>
           </form>
+          <div className="hero-composer-context">
+            <span><BookOpen size={13} /> {workspace.name}</span>
+            <span className="hero-local-preview"><span /> Local preview · AI not connected</span>
+          </div>
         </div>
-        <div className="hero-side-stat"><span className="eyebrow">THIS SEMESTER</span><strong>{currentSemester?.title ?? "Semester"}</strong><span>{currentSubjects.length} subjects in progress</span></div>
       </div>
       <div className="stats-grid">
         <div className="stat-card">
@@ -317,6 +310,7 @@ export function DegreeMap({
   const workspace = currentWorkspace(data);
   const [mode, setMode] = useState<"Graph view" | "Semester view">("Graph view");
   const [filter, setFilter] = useState("All semesters");
+  const [zoom, setZoom] = useState(100);
   const [collapsedSemesters, setCollapsedSemesters] = useState<Set<string>>(() => new Set());
   const semesters = data.semesters.filter((item) => item.workspaceId === workspace.id).sort((a, b) => a.sequence - b.sequence);
   const subjects = workspaceSubjects(data);
@@ -344,11 +338,19 @@ export function DegreeMap({
         <div className="segmented-control">
           {(["Graph view", "Semester view"] as const).map((item) => <button key={item} className={mode === item ? "selected" : ""} onClick={() => setMode(item)}>{item === "Graph view" ? <Layers3 size={14} /> : <ListChecks size={14} />}{item}</button>)}
         </div>
-        <label className="select-control"><Filter size={14} /><select value={filter} onChange={(event) => setFilter(event.target.value)}><option>All semesters</option><option>Completed</option><option>Current</option><option>Planned</option></select><ChevronDown size={13} /></label>
+        <div className="map-toolbar-tools">
+          {mode === "Graph view" && <div className="map-zoom-controls" role="group" aria-label="Degree map zoom">
+            <button type="button" onClick={() => setZoom((value) => Math.max(60, value - 10))} disabled={zoom <= 60} aria-label="Zoom out" title="Zoom out"><ZoomOut size={14} /></button>
+            <span className="map-zoom-value" aria-live="polite">{zoom}%</span>
+            <button type="button" onClick={() => setZoom((value) => Math.min(150, value + 10))} disabled={zoom >= 150} aria-label="Zoom in" title="Zoom in"><ZoomIn size={14} /></button>
+            <button type="button" onClick={() => setZoom(100)} disabled={zoom === 100} aria-label="Reset zoom" title="Reset zoom"><RotateCcw size={12} /></button>
+          </div>}
+          <label className="select-control"><Filter size={14} /><select value={filter} onChange={(event) => setFilter(event.target.value)}><option>All semesters</option><option>Completed</option><option>Current</option><option>Planned</option></select><ChevronDown size={13} /></label>
+        </div>
       </div>
       <Panel className={`degree-map-panel ${mode === "Semester view" ? "semester-view" : ""}`}>
         {mode === "Graph view" ? <div className="degree-tree-scroll">
-          <div className="degree-tree" role="region" aria-label="Degree pathway tree">
+          <div className="degree-tree" role="region" aria-label="Degree pathway tree" style={{ zoom: zoom / 100 }}>
             <div className="degree-tree-root">
               <span className="degree-tree-root-icon"><GraduationCap size={18} /></span>
               <span className="degree-tree-root-copy">
@@ -596,7 +598,7 @@ export function LearnPage({
 }
 
 export function CalendarPage({
-  data, onToggleTask, onQuickAdd,
+  data, onNavigate, onToggleTask, onQuickAdd,
 }: CommonPageProps & { onToggleTask: (id: string) => void; onQuickAdd: () => void }) {
   const [monthOffset, setMonthOffset] = useState(0);
   const monthDate = new Date();
@@ -638,7 +640,7 @@ export function CalendarPage({
         </Panel>
         <div className="calendar-side">
           <Panel title="Coming up" subtitle="Your next deadlines">{upcoming.length ? upcoming.map((task) => <div className="calendar-upcoming" key={task.id}><span className={`upcoming-date ${task.priority.toLowerCase()}`}><strong>{new Date(`${task.dueDate}T12:00:00`).getDate()}</strong><small>{new Intl.DateTimeFormat(undefined, { month: "short" }).format(new Date(`${task.dueDate}T12:00:00`))}</small></span><span><strong>{task.title}</strong><small>{dueLabel(task.dueDate)} · {task.type}</small></span></div>) : <EmptyState title="No deadlines ahead" detail="Enjoy the breathing room." />}</Panel>
-          <Panel title="Calendar sync" subtitle="External calendars"><div className="calendar-sync"><div className="calendar-sync-icon"><CalendarDays size={18} /></div><strong>Your schedule, together</strong><p>Connect an external calendar once the integrations backend is ready.</p><Button disabled title="Calendar sync is not connected in this demo">Connect calendar</Button><span className="demo-hint">Not connected · Demo mode</span></div></Panel>
+          <Panel title="Calendar sync" subtitle="External calendars"><div className="calendar-sync"><div className="calendar-sync-icon"><CalendarDays size={18} /></div><strong>Your schedule, together</strong><p>Connect Google Calendar and choose open tasks to sync from Tools & integrations.</p><Button onClick={() => onNavigate("Tools")}>Set up Google sync</Button><span className="demo-hint">You control each sync</span></div></Panel>
         </div>
       </div>
     </div>
@@ -711,40 +713,65 @@ export function PracticePage({ data }: CommonPageProps) {
   );
 }
 
-type ChatMessage = { role: "assistant" | "user"; text: string };
+type ChatMessage = GeminiTurn;
 
 export function MentorPage({ data }: CommonPageProps) {
   const subjects = workspaceSubjects(data);
   const careerRoadmap = getCareerRoadmap(data.careerGoal, data.targetSkill);
   const gpaGuidance = getGpaGuidance(data.currentGpa, data.targetGpa, data.gpaScale);
-  const nextTask = workspaceTasks(data).filter((task) => !task.completed).sort((a, b) => a.dueDate.localeCompare(b.dueDate))[0];
-  const openingMessage = `Hi ${data.profileName || "there"}! Your current direction is ${data.careerGoal || "choosing a career path"}, starting with ${careerRoadmap.skills[0]}. ${gpaGuidance} This mentor is a local preview; a live AI provider isn't connected.`;
-  const [context, setContext] = useState("Whole workspace");
+  const openingMessage = `Hi ${data.profileName || "there"}! Your current direction is ${data.careerGoal || "choosing a career path"}, starting with ${careerRoadmap.skills[0]}. ${gpaGuidance}`;
+  const [context, setContext] = useState("workspace");
   const [input, setInput] = useState("");
   const [messages, setMessages] = useState<ChatMessage[]>([{ role: "assistant", text: openingMessage }]);
-  const submit = (value: string) => {
+  const [sending, setSending] = useState(false);
+  const [chatError, setChatError] = useState("");
+  const [geminiConfigured, setGeminiConfigured] = useState(false);
+  const [geminiModel, setGeminiModel] = useState("");
+  const [geminiStatusError, setGeminiStatusError] = useState("");
+  useEffect(() => {
+    let active = true;
+    void getGeminiStatus()
+      .then((status) => {
+        if (!active) return;
+        setGeminiConfigured(status.configured);
+        setGeminiModel(status.model);
+      })
+      .catch((error: unknown) => {
+        if (active) setGeminiStatusError(error instanceof Error ? error.message : "Could not check Gemini status.");
+      });
+    return () => { active = false; };
+  }, []);
+
+  const submit = async (value: string) => {
     const trimmed = value.trim();
-    if (!trimmed) return;
-    const query = trimmed.toLowerCase();
-    const response = /\b(gpa|grades?|academic results?)\b/.test(query)
-      ? `${gpaGuidance} Keep checking your course results and deadlines; this preview can't predict or guarantee grades.`
-      : /\b(career|roadmap|skill|hackathon|portfolio|tryhackme|platform)\b/.test(query)
-        ? `For ${data.careerGoal || "your career exploration"}, start with ${careerRoadmap.firstMilestone} Focus first on ${careerRoadmap.skills.slice(0, 3).join(", ")}. You could practice through ${careerRoadmap.platforms.join(", ")}.`
-        : /\b(focus|priorit|study plan|next step)\b/.test(query) && nextTask
-          ? `Your next open task is ${nextTask.title}, due ${dueLabel(nextTask.dueDate).toLowerCase()}. Try one focused 25-minute session, then review how it went against your ${data.targetSkill || careerRoadmap.skills[0]} goal.`
-          : `Thanks for sharing that. I can help you plan toward ${data.careerGoal || "your next learning goal"} and organize work in ${currentWorkspace(data).name}. This is a local preview; live AI guidance needs a connected provider.`;
-    setMessages((items) => [...items, { role: "user", text: trimmed }, { role: "assistant", text: response }]);
+    if (!trimmed || sending) return;
+    const history = messages.slice(1).slice(-12);
+    setChatError("");
+    setSending(true);
     setInput("");
+    setMessages((items) => [...items, { role: "user", text: trimmed }]);
+    try {
+      const answer = await askGemini({
+        message: trimmed,
+        history,
+        subjectId: context === "workspace" ? undefined : context,
+      });
+      setMessages((items) => [...items, { role: "assistant", text: answer }]);
+    } catch (error) {
+      setChatError(error instanceof Error ? error.message : "The mentor could not complete this request.");
+    } finally {
+      setSending(false);
+    }
   };
   return (
     <div className="page-content">
-      <PageHeader eyebrow="A STUDY COMPANION" title="AI Mentor" description="Get unstuck, make a plan, or explore a tricky idea." actions={<Badge tone="amber"><span className="status-dot amber-dot" /> Preview · Not connected</Badge>} />
+      <PageHeader eyebrow="A STUDY COMPANION" title="AI Mentor" description="Get unstuck, make a plan, or explore a tricky idea." actions={<Badge tone={geminiConfigured ? "green" : "amber"}><span className={`status-dot ${geminiConfigured ? "" : "amber-dot"}`} /> {geminiConfigured ? `Gemini · ${geminiModel}` : "Gemini setup needed"}</Badge>} />
       <div className="mentor-layout">
         <div className="mentor-chat">
-          <div className="mentor-chat-head"><div className="mentor-identity"><div className="mentor-avatar"><Sparkles size={18} /></div><span><strong>Gradus Mentor</strong><small><span className="online-dot" /> Goal-aware preview</small></span></div><Button onClick={() => setMessages([{ role: "assistant", text: openingMessage }])}>New chat</Button></div>
-          <div className="chat-context"><span>Context</span><label><BookOpen size={13} /><select value={context} onChange={(event) => setContext(event.target.value)}><option>Whole workspace</option>{subjects.map((subject) => <option key={subject.id}>{subject.title}</option>)}</select><ChevronDown size={12} /></label><small>Only your selected context would be shared with a connected provider.</small></div>
-          <div className="chat-messages">{messages.map((message, index) => <div className={`chat-message ${message.role}`} key={`${index}-${message.text.slice(0, 15)}`}>{message.role === "assistant" && <span className="chat-message-avatar"><Sparkles size={13} /></span>}<div><p>{message.text}</p>{message.role === "assistant" && index > 0 && <span className="ai-disclaimer"><Sparkles size={11} /> Demo response · Verify study advice</span>}</div></div>)}</div>
-          <div className="chat-input-area"><div className="chat-suggestions">{["Help me prioritize", "Explain a topic", "Make a study plan"].map((suggestion) => <button key={suggestion} onClick={() => submit(suggestion)}>{suggestion}</button>)}</div><form className="chat-input" onSubmit={(event) => { event.preventDefault(); submit(input); }}><input value={input} onChange={(event) => setInput(event.target.value)} placeholder="Ask your mentor something..." aria-label="Message your mentor" /><button className="send-button" type="submit" disabled={!input.trim()} aria-label="Send message"><Send size={16} /></button></form><span className="chat-disclaimer"><LockKeyhole size={11} /> This preview is local. No messages leave your browser.</span></div>
+          <div className="mentor-chat-head"><div className="mentor-identity"><div className="mentor-avatar"><img src="/assets/integrations/googlegemini.svg" alt="" /></div><span><strong>Gradus Mentor</strong><small><span className="online-dot" />{geminiConfigured ? "Gemini ready" : "Server setup required"}</small></span></div><Button disabled={sending} onClick={() => { setMessages([{ role: "assistant", text: openingMessage }]); setChatError(""); }}>New chat</Button></div>
+          <div className="chat-context"><span>Context</span><label><BookOpen size={13} /><select value={context} onChange={(event) => { const nextContext = event.target.value; setContext(nextContext); setMessages([{ role: "assistant", text: openingMessage }]); setChatError(""); }}><option value="workspace">Whole workspace</option>{subjects.map((subject) => <option key={subject.id} value={subject.id}>{subject.title}</option>)}</select><ChevronDown size={12} /></label><small>Gemini receives your profile plus this workspace or selected subject context.</small></div>
+          <div className="chat-messages" aria-live="polite" aria-busy={sending}>{messages.map((message, index) => <div className={`chat-message ${message.role}`} key={`${index}-${message.text.slice(0, 15)}`}>{message.role === "assistant" && <span className="chat-message-avatar"><Sparkles size={13} /></span>}<div><p>{message.text}</p>{message.role === "assistant" && index > 0 && <span className="ai-disclaimer"><Sparkles size={11} /> Gemini response · Verify academic advice</span>}</div></div>)}{sending && <p className="mentor-pending" role="status">Gemini is thinking…</p>}{chatError && <p className="mentor-chat-error" role="alert">{chatError}</p>}</div>
+          <div className="chat-input-area"><div className="chat-suggestions">{["Help me prioritize", "Explain a topic", "Make a study plan"].map((suggestion) => <button key={suggestion} disabled={sending} onClick={() => void submit(suggestion)}>{suggestion}</button>)}</div><form className="chat-input" onSubmit={(event) => { event.preventDefault(); void submit(input); }}><input value={input} onChange={(event) => setInput(event.target.value)} placeholder="Ask your mentor something..." aria-label="Message your mentor" maxLength={2000} /><button className="send-button" type="submit" disabled={!input.trim() || sending} aria-label="Send message"><Send size={16} /></button></form><span className="chat-disclaimer"><LockKeyhole size={11} />{geminiStatusError || "Your message and chosen study context are sent to Gemini; chat history is not stored."}</span></div>
         </div>
         <div className="mentor-side">
           <Panel title="Your targets" subtitle="From your study profile">
@@ -754,7 +781,7 @@ export function MentorPage({ data }: CommonPageProps) {
             <RoadmapPlatforms platforms={careerRoadmap.platforms.slice(0, 3)} />
           </Panel>
           <Panel title="Try asking" subtitle="Choose a starting point">{[{ icon: BookOpen, title: "Explain a topic", text: "Break down a tricky idea" }, { icon: CalendarDays, title: "Make a study plan", text: "Plan around your deadlines" }, { icon: Target, title: "Create practice", text: "Review with sample questions" }, { icon: Sparkles, title: "Find my next step", text: "Choose what to focus on" }].map(({ icon: Icon, title, text }) => <button className="mentor-prompt" key={title} onClick={() => submit(title)}><span><Icon size={16} /></span><strong>{title}<small>{text}</small></strong><ArrowRight size={13} /></button>)}</Panel>
-          <Panel className="mentor-notice"><span className="notice-shield"><LockKeyhole size={16} /></span><strong>Your context stays yours</strong><p>In the connected version, you choose what academic context your mentor can use.</p><span>AI features require a configured provider.</span></Panel>
+          <Panel className="mentor-notice"><span className="notice-shield"><LockKeyhole size={16} /></span><strong>Your context stays in your control</strong><p>Choose the whole active workspace or a single subject before sending a prompt.</p><span>Gemini responses can be inaccurate; verify academic decisions with your institution.</span></Panel>
         </div>
       </div>
     </div>
@@ -762,30 +789,251 @@ export function MentorPage({ data }: CommonPageProps) {
 }
 
 const defaultTools = [
-  { name: "GitHub", description: "Explore code repositories and projects.", category: "Development", color: "github", initials: "GH", href: "https://github.com/" },
-  { name: "Google Classroom", description: "Keep course materials close by.", category: "Learning", color: "classroom", initials: "GC", href: "https://classroom.google.com/" },
-  { name: "TryHackMe", description: "Practice cybersecurity in guided labs.", category: "Cybersecurity", color: "tryhackme", initials: "TH", href: "https://tryhackme.com/" },
-  { name: "Hack The Box", description: "Hands-on security learning and labs.", category: "Cybersecurity", color: "htb", initials: "HB", href: "https://www.hackthebox.com/" },
-  { name: "Google Drive", description: "Access your study documents.", category: "Storage", color: "drive", initials: "GD", href: "https://drive.google.com/" },
-  { name: "Notion", description: "Organize notes and ideas.", category: "Productivity", color: "notion", initials: "N", href: "https://www.notion.so/" },
+  { name: "GitHub", description: "Explore code repositories and projects.", category: "Development", color: "github", initials: "GH", logoSrc: "/assets/integrations/github.svg", href: "https://github.com/" },
+  { name: "Google Classroom", description: "Keep course materials close by.", category: "Learning", color: "classroom", initials: "GC", logoSrc: "/assets/integrations/googleclassroom.svg", href: "https://classroom.google.com/" },
+  { name: "TryHackMe", description: "Practice cybersecurity in guided labs.", category: "Cybersecurity", color: "tryhackme", initials: "TH", logoSrc: "/assets/integrations/tryhackme.svg", href: "https://tryhackme.com/" },
+  { name: "Hack The Box", description: "Hands-on security learning and labs.", category: "Cybersecurity", color: "htb", initials: "HB", logoSrc: "/assets/integrations/hackthebox.svg", href: "https://www.hackthebox.com/" },
+  { name: "Google Drive", description: "Access your study documents.", category: "Storage", color: "drive", initials: "GD", logoSrc: "/assets/integrations/googledrive.svg", href: "https://drive.google.com/" },
+  { name: "Notion", description: "Organize notes and ideas.", category: "Productivity", color: "notion", initials: "N", logoSrc: "/assets/integrations/notion.svg", href: "https://www.notion.so/" },
 ];
 
-export function ToolsPage({ data, onAddTool, onRemoveTool }: CommonPageProps & { onAddTool: () => void; onRemoveTool: (id: string) => void }) {
+export type ClassroomAssignment = { externalId: string; title: string; course: string; dueDate: string };
+type GoogleStatus = { configured: boolean; connected: boolean; account?: string | null; missing?: string[] };
+type ApiResult = Record<string, unknown>;
+
+function isApiResult(value: unknown): value is ApiResult {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+async function integrationRequest(path: string, init?: RequestInit): Promise<ApiResult> {
+  const response = await fetch(path, { credentials: "same-origin", ...init });
+  if (!response.headers.get("content-type")?.includes("application/json")) {
+    throw new Error("Google integrations need the Vercel API. Run `vercel dev` locally or deploy this project to Vercel.");
+  }
+  let payload: unknown;
+  try {
+    payload = await response.json();
+  } catch {
+    throw new Error("The integration service returned an unreadable response.");
+  }
+  if (!isApiResult(payload)) throw new Error("The integration service returned an unexpected response.");
+  if (!response.ok) {
+    throw new Error(typeof payload.error === "string" ? payload.error : "The integration request failed.");
+  }
+  return payload;
+}
+
+export function ToolsPage({
+  data, onAddTool, onRemoveTool, onImportClassroom,
+}: CommonPageProps & {
+  onAddTool: () => void;
+  onRemoveTool: (id: string) => void;
+  onImportClassroom: (assignments: ClassroomAssignment[]) => void;
+}) {
   const [category, setCategory] = useState("All tools");
-  const tools = [...defaultTools.map((tool) => ({ ...tool, custom: false, id: tool.name })), ...data.customTools.map((tool) => ({ ...tool, initials: tool.name.slice(0, 2).toUpperCase(), color: "custom", href: tool.url, custom: true }))];
+  const [query, setQuery] = useState("");
+  const [expandedTool, setExpandedTool] = useState<string | null>(null);
+  const [googleStatus, setGoogleStatus] = useState<GoogleStatus | null>(null);
+  const [statusLoading, setStatusLoading] = useState(true);
+  const [busyAction, setBusyAction] = useState<string | null>(null);
+  const [integrationMessage, setIntegrationMessage] = useState("");
+  const [recipient, setRecipient] = useState("");
+  const [emailSubject, setEmailSubject] = useState("");
+  const [emailText, setEmailText] = useState("");
+  const tools = [...defaultTools.map((tool) => ({ ...tool, custom: false, id: tool.name })), ...data.customTools.map((tool) => ({ ...tool, initials: tool.name.slice(0, 2).toUpperCase(), color: "custom", logoSrc: null, href: tool.url, custom: true }))];
   const categories = ["All tools", ...new Set(tools.map((tool) => tool.category))];
-  const filteredTools = category === "All tools" ? tools : tools.filter((tool) => tool.category === category);
+  const filteredTools = tools.filter((tool) =>
+    (category === "All tools" || tool.category === category)
+    && `${tool.name} ${tool.description} ${tool.category}`.toLowerCase().includes(query.trim().toLowerCase()));
+
+  useEffect(() => {
+    const url = new URL(window.location.href);
+    if (url.searchParams.get("integration") === "google") {
+      setIntegrationMessage(url.searchParams.get("result") === "connected"
+        ? "Google account connected."
+        : "Google connection was not completed. Review the OAuth setup and try again.");
+      url.searchParams.delete("integration");
+      url.searchParams.delete("result");
+      window.history.replaceState(window.history.state, "", `${url.pathname}${url.search}${url.hash}`);
+    }
+    let active = true;
+    void integrationRequest("/api/integrations/google/status")
+      .then((result) => {
+        if (active) setGoogleStatus({
+          configured: result.configured === true,
+          connected: result.connected === true,
+          account: typeof result.account === "string" ? result.account : null,
+          missing: Array.isArray(result.missing) ? result.missing.filter((item): item is string => typeof item === "string") : [],
+        });
+      })
+      .catch((error: unknown) => {
+        if (active) setIntegrationMessage(error instanceof Error ? error.message : "Could not check Google connection status.");
+      })
+      .finally(() => {
+        if (active) setStatusLoading(false);
+      });
+    return () => { active = false; };
+  }, []);
+
+  const importCoursework = async () => {
+    setBusyAction("classroom");
+    setIntegrationMessage("");
+    try {
+      const result = await integrationRequest("/api/integrations/google/classroom/import");
+      if (!Array.isArray(result.assignments)) throw new Error("Google Classroom returned an unexpected assignment list.");
+      const assignments = result.assignments.filter((item): item is ClassroomAssignment =>
+        isApiResult(item)
+        && typeof item.externalId === "string"
+        && typeof item.title === "string"
+        && typeof item.course === "string"
+        && typeof item.dueDate === "string");
+      onImportClassroom(assignments);
+      const count = assignments.length;
+      setIntegrationMessage(`${count} coursework item${count === 1 ? "" : "s"} imported. Existing imports are skipped.${result.truncated === true ? " Results were capped; import again to check for more." : ""}`);
+    } catch (error) {
+      setIntegrationMessage(error instanceof Error ? error.message : "Could not import Google Classroom coursework.");
+    } finally {
+      setBusyAction(null);
+    }
+  };
+
+  const syncCalendar = async () => {
+    const openTasks = data.tasks.filter((task) => task.workspaceId === data.activeWorkspaceId && !task.completed);
+    setBusyAction("calendar");
+    setIntegrationMessage("");
+    let synced = 0;
+    let created = 0;
+    let updated = 0;
+    try {
+      for (let offset = 0; offset < openTasks.length; offset += 30) {
+        const batch = openTasks.slice(offset, offset + 30);
+        const result = await integrationRequest("/api/integrations/google/calendar/sync", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            tasks: batch.map((task) => ({
+            id: task.id,
+            title: task.title,
+            dueDate: task.dueDate,
+            subject: data.subjects.find((subject) => subject.id === task.subjectId)?.title,
+            })),
+          }),
+        });
+        synced += typeof result.synced === "number" ? result.synced : 0;
+        created += typeof result.created === "number" ? result.created : 0;
+        updated += typeof result.updated === "number" ? result.updated : 0;
+      }
+      setIntegrationMessage(`${synced} open task${synced === 1 ? "" : "s"} synced to Google Calendar (${created} created, ${updated} updated).`);
+    } catch (error) {
+      const detail = error instanceof Error ? error.message : "Could not sync Google Calendar.";
+      setIntegrationMessage(synced ? `Partially synced ${synced} task${synced === 1 ? "" : "s"} before the error: ${detail}` : detail);
+    } finally {
+      setBusyAction(null);
+    }
+  };
+
+  const disconnectGoogle = async () => {
+    setBusyAction("disconnect");
+    setIntegrationMessage("");
+    try {
+      await integrationRequest("/api/integrations/google/disconnect", { method: "POST" });
+      setGoogleStatus((previous) => previous ? { ...previous, connected: false, account: null } : previous);
+      setIntegrationMessage("Google account disconnected.");
+    } catch (error) {
+      setIntegrationMessage(error instanceof Error ? error.message : "Could not disconnect Google.");
+    } finally {
+      setBusyAction(null);
+    }
+  };
+
+  const sendEmail = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    setBusyAction("gmail");
+    setIntegrationMessage("");
+    try {
+      await integrationRequest("/api/integrations/google/gmail/send", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ to: recipient, subject: emailSubject, text: emailText }),
+      });
+      setIntegrationMessage(`Email sent to ${recipient}.`);
+      setRecipient("");
+      setEmailSubject("");
+      setEmailText("");
+    } catch (error) {
+      setIntegrationMessage(error instanceof Error ? error.message : "Could not send the email.");
+    } finally {
+      setBusyAction(null);
+    }
+  };
+
   return (
-    <div className="page-content">
-      <PageHeader eyebrow="YOUR TOOLKIT" title="Tools & integrations" description="The tools you use, gathered in one helpful place." actions={<Button variant="primary" onClick={onAddTool} icon={<Plus size={15} />}>Add a custom link</Button>} />
-      <div className="integration-banner"><span className="integration-banner-icon"><Link2 size={18} /></span><span><strong>Bring your study tools together</strong><small>Catalog examples are shortcuts only; no accounts or data are connected.</small></span><Badge tone="amber">Integrations not connected</Badge></div>
-      <div className="tool-categories">{categories.map((item) => <button key={item} className={item === category ? "active" : ""} onClick={() => setCategory(item)}>{item}</button>)}</div>
-      <div className="tools-grid">{filteredTools.map((tool) => <article className="tool-card" key={tool.id}>
-        <div className={`tool-logo ${tool.color}`}>{tool.initials}</div><div className="tool-status"><span className={`tool-status-dot ${tool.custom ? "available" : ""}`} />{tool.custom ? "Custom link" : "Not connected"}</div>
-        <h3>{tool.name}</h3><span className="eyebrow tool-category">{tool.category}</span><p>{tool.description}</p>
-        <div className="tool-card-actions"><a className="button button-secondary button-small" href={tool.href} target="_blank" rel="noreferrer">Open tool <ExternalLink size={13} /></a>{tool.custom && <button className="icon-button" onClick={() => onRemoveTool(tool.id)} aria-label={`Remove ${tool.name}`}><X size={14} /></button>}</div>
-      </article>)}</div>
-      <div className="tools-footer-note"><LockKeyhole size={14} /> External links open in a new tab. OAuth connections and sync are not configured in this frontend demo.</div>
+    <div className="page-content tools-page">
+      <header className="plugins-heading">
+        <div><span className="eyebrow">YOUR TOOLKIT</span><h1>Built-in plugins</h1><p>Inspect the tools Gradus brings together for your study workflow.</p></div>
+        <Button variant="secondary" onClick={onAddTool} icon={<Plus size={15} />}>Add custom tool</Button>
+      </header>
+      <div className="plugins-toolbar">
+        <label className="plugins-search"><Search size={16} /><input type="search" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search plugins" aria-label="Search plugins" /></label>
+      </div>
+      <div className="plugins-section-heading">
+        <span><strong><ChevronDown size={14} /> Session plugins</strong><small>Composed for this workspace</small></span>
+        <label className="plugins-category-select"><span className="sr-only">Filter plugins by category</span><select value={category} onChange={(event) => setCategory(event.target.value)}>{categories.map((item) => <option key={item}>{item}</option>)}</select><ChevronDown size={13} /></label>
+      </div>
+      <div className="tools-grid plugins-grid">{filteredTools.map((tool) => {
+        const expanded = expandedTool === tool.id;
+        return <article className={`tool-card plugin-card ${expanded ? "expanded" : ""}`} key={tool.id}>
+          <button className="plugin-card-toggle" aria-expanded={expanded} onClick={() => setExpandedTool(expanded ? null : tool.id)}>
+            <span className={`tool-logo ${tool.color}`}>{tool.logoSrc ? <img src={tool.logoSrc} alt="" /> : tool.initials}</span>
+            <span className="plugin-card-title"><strong>{tool.name}</strong><small>{tool.description}</small></span>
+            <span className="plugin-card-meta">{tool.custom ? <span className="plugin-status custom">Custom</span> : <span className="plugin-status">Not connected</span>}<ChevronDown size={14} className={expanded ? "rotated" : ""} /></span>
+          </button>
+          <span className="plugin-category">{tool.category}</span>
+          {expanded && <div className="plugin-card-details">
+            <p>{tool.description}</p>
+            <div className="plugin-card-actions"><a className="button button-secondary button-small" href={tool.href} target="_blank" rel="noreferrer">Open tool <ExternalLink size={13} /></a>{tool.custom && <button className="icon-button" onClick={() => onRemoveTool(tool.id)} aria-label={`Remove ${tool.name}`}><X size={14} /></button>}</div>
+          </div>}
+        </article>;
+      })}</div>
+      {!filteredTools.length && <div className="plugins-empty"><Search size={17} /><span>No plugins match that search.</span></div>}
+      <section className="connected-services">
+      <div className="connected-services-heading"><h2>Connected services</h2><p>Manage Google Workspace actions for this account.</p></div>
+      <section className="google-integration">
+        <div className="google-integration-heading">
+          <span className="integration-banner-icon google-brand-logo"><img src="/assets/integrations/google.svg" alt="" /></span>
+          <span><strong>Google Workspace</strong><small>Classroom coursework, Calendar deadlines, and user-directed Gmail.</small></span>
+          <Badge tone={googleStatus?.connected ? "green" : "amber"}>{statusLoading ? "Checking…" : googleStatus?.connected ? "Connected" : "Not connected"}</Badge>
+        </div>
+        {googleStatus?.connected
+          ? <div className="google-connection-row"><span><strong>{googleStatus.account || "Google account"}</strong><small>Tokens are encrypted and stored server-side.</small></span><Button variant="secondary" disabled={busyAction !== null} onClick={disconnectGoogle}>Disconnect</Button></div>
+          : <div className="google-connection-row"><span><strong>{googleStatus?.configured ? "Connect your Google account" : "Backend setup required"}</strong><small>{googleStatus?.configured ? "Google permission is requested securely; your credentials stay on the server." : "Configure the Vercel environment variables before connecting."}</small></span>{googleStatus?.configured && <a className="button button-primary button-small" href="/api/integrations/google/connect">Connect Google</a>}</div>}
+        {!googleStatus?.configured && googleStatus?.missing && googleStatus.missing.length > 0 && <div className="google-setup-hint">Missing server configuration: {googleStatus.missing.join(", ")}</div>}
+        <div className="google-action-grid">
+          <article className="google-action-card">
+            <span className="google-action-icon"><img src="/assets/integrations/googleclassroom.svg" alt="" /></span><h3>Google Classroom</h3>
+            <p>Import coursework with due dates into this workspace. Duplicate assignments are skipped.</p>
+            <Button disabled={!googleStatus?.connected || busyAction !== null} onClick={importCoursework}>{busyAction === "classroom" ? "Importing…" : "Import coursework"}</Button>
+          </article>
+          <article className="google-action-card">
+            <span className="google-action-icon"><img src="/assets/integrations/googlecalendar.svg" alt="" /></span><h3>Google Calendar</h3>
+            <p>Sync {data.tasks.filter((task) => task.workspaceId === data.activeWorkspaceId && !task.completed).length} open tasks from the active workspace. Re-sync updates matching events.</p>
+            <Button disabled={!googleStatus?.connected || busyAction !== null || !data.tasks.some((task) => task.workspaceId === data.activeWorkspaceId && !task.completed)} onClick={syncCalendar}>{busyAction === "calendar" ? "Syncing…" : "Sync open tasks"}</Button>
+          </article>
+          <article className="google-action-card google-email-card">
+            <span className="google-action-icon"><img src="/assets/integrations/gmail.svg" alt="" /></span><h3>Gmail</h3>
+            <p>Send an email from your connected Google account. Submitting sends a real message.</p>
+            <form className="google-email-form" onSubmit={(event) => void sendEmail(event)}>
+              <label>To<input type="email" autoComplete="email" required maxLength={254} value={recipient} onChange={(event) => setRecipient(event.target.value)} placeholder="name@example.com" /></label>
+              <label>Subject<input required maxLength={160} value={emailSubject} onChange={(event) => setEmailSubject(event.target.value)} placeholder="Email subject" /></label>
+              <label>Message<textarea required maxLength={6000} rows={3} value={emailText} onChange={(event) => setEmailText(event.target.value)} placeholder="Write your message" /></label>
+              <Button variant="primary" disabled={!googleStatus?.connected || busyAction !== null}>{busyAction === "gmail" ? "Sending…" : "Send email"}</Button>
+            </form>
+          </article>
+        </div>
+        {integrationMessage && <p className="google-integration-message" role="status" aria-live="polite">{integrationMessage}</p>}
+      </section>
+      <div className="tools-footer-note"><LockKeyhole size={14} /> External catalog links open in a new tab. Google connection requires Vercel and Google Cloud configuration.</div>
+      </section>
     </div>
   );
 }
