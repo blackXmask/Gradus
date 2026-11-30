@@ -815,7 +815,6 @@ export function MentorPage({ data }: CommonPageProps) {
   };
   return (
     <div className="page-content">
-      <PageHeader eyebrow="A STUDY COMPANION" title="AI Mentor" description="Get unstuck, make a plan, or explore a tricky idea." actions={<Badge tone={providerStatus.configured ? "green" : "amber"}><span className={`status-dot ${providerStatus.configured ? "" : "amber-dot"}`} /> {providerStatus.configured ? `${providerStatus.provider} · ${providerStatus.model}` : "AI setup needed"}</Badge>} />
       <div className="mentor-layout">
         <div className="mentor-chat">
           <div className="mentor-chat-head"><div className="mentor-identity"><div className="mentor-avatar"><img src="/assets/integrations/googlegemini.svg" alt="" /></div><span><strong>Gradus Mentor</strong><small><span className="online-dot" />{providerStatus.configured ? `${providerStatus.provider} ready` : "Provider setup required"}</small></span></div><Button disabled={sending} onClick={() => { setMessages([{ role: "assistant", text: openingMessage }]); setChatError(""); }}>New chat</Button></div>
